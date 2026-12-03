@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'meta-info',
   name: { en: 'Request Parameters', zh: '请求参数详情' },
-  version: '0.1.0',
+  version: '0.1.1',
   author: { name: 'Sonvee' },
   description: {
     en: 'Show selected client request parameters in the usage log',
@@ -22,7 +22,7 @@ const OUTPUT_FORMATS = ['text', 'json_object', 'json_schema'];
  * 记录客户端请求中的常用参数和数组长度。说明会出现在调用者的使用日志中。
  * @param {{ model?: string }} ctx New API 的请求上下文。
  * @param {{ body?: Record<string, unknown> | null }} req 当前阶段的请求视图。
- * @returns {{ action: 'continue', notice: string }} 放行请求并记录说明。
+ * @returns {{ action: 'continue', notice: string, findings: { rule: string, category: string, count: number }[] }} 放行请求并记录摘要和识别到的参数项数。
  */
 export function ingress(ctx, req) {
   const body = req.body ?? {};
@@ -87,5 +87,10 @@ export function ingress(ctx, req) {
     notice = `${parts.slice(0, visible).join(', ')}, … (+${parts.length - visible})`;
   }
 
-  return { action: 'continue', notice: notice || '未找到可记录的请求参数' };
+  return {
+    action: 'continue',
+    notice: notice || '未找到可记录的请求参数',
+    // New API rc.52 只会保存包含发现项等内容的记录，单独的 notice 会被过滤。
+    findings: [{ rule: 'parameter-summary', category: 'request_parameters', count: parts.length }],
+  };
 }

@@ -28,7 +28,14 @@
       ],
       "expected": {
         "action": "continue",
-        "notice": "model=gpt-4o-mini, stream=false, temperature=0.4, top_p=0.9, max_tokens=64, messages=1"
+        "notice": "model=gpt-4o-mini, stream=false, temperature=0.4, top_p=0.9, max_tokens=64, messages=1",
+        "findings": [
+          {
+            "rule": "parameter-summary",
+            "category": "request_parameters",
+            "count": 6
+          }
+        ]
       }
     },
     {
@@ -59,7 +66,14 @@
       ],
       "expected": {
         "action": "continue",
-        "notice": "model=\"Gemini 测试\", temperature=0, top_p=0.9, max_output_tokens=64, contents=1"
+        "notice": "model=\"Gemini 测试\", temperature=0, top_p=0.9, max_output_tokens=64, contents=1",
+        "findings": [
+          {
+            "rule": "parameter-summary",
+            "category": "request_parameters",
+            "count": 5
+          }
+        ]
       }
     },
     {
@@ -92,7 +106,35 @@
       ],
       "expected": {
         "action": "continue",
-        "notice": "model=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, stream=false, temperature=0.2, top_p=0.7, top_k=35, max_tokens=64, max_completion_tokens=128, max_output_tokens=256, … (+6)"
+        "notice": "model=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, stream=false, temperature=0.2, top_p=0.7, top_k=35, max_tokens=64, max_completion_tokens=128, max_output_tokens=256, … (+6)",
+        "findings": [
+          {
+            "rule": "parameter-summary",
+            "category": "request_parameters",
+            "count": 14
+          }
+        ]
+      }
+    },
+    {
+      "name": "keep a log entry when no selected parameters are present",
+      "hook": "ingress",
+      "args": [
+        {},
+        {
+          "body": {}
+        }
+      ],
+      "expected": {
+        "action": "continue",
+        "notice": "未找到可记录的请求参数",
+        "findings": [
+          {
+            "rule": "parameter-summary",
+            "category": "request_parameters",
+            "count": 0
+          }
+        ]
       }
     }
   ]

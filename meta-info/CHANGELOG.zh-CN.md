@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: meta-info
-version: "0.1.0"
+version: "0.1.1"
 locale: zh-CN
 ---
 # Changelog
 
-## [0.1.0]
+## [0.1.1]
 
-### Added
+### Fixed
 
-- 在匹配的使用日志详情中显示本次调用的常用参数和消息数量。
+- 修复请求参数摘要未显示在使用日志详情「请求处理」栏的问题。
