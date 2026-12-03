@@ -1,0 +1,99 @@
+{
+  "cases": [
+    {
+      "name": "record selected parameters and count messages",
+      "hook": "ingress",
+      "args": [
+        {
+          "model": "gpt-4o-mini"
+        },
+        {
+          "body": {
+            "model": "gpt-4o-mini",
+            "stream": false,
+            "temperature": 0.4,
+            "top_p": 0.9,
+            "max_tokens": 64,
+            "messages": [
+              {
+                "role": "user",
+                "content": "只回复 OK"
+              }
+            ]
+          },
+          "headers": {
+            "Authorization": "Bearer example-only"
+          }
+        }
+      ],
+      "expected": {
+        "action": "continue",
+        "notice": "model=gpt-4o-mini, stream=false, temperature=0.4, top_p=0.9, max_tokens=64, messages=1"
+      }
+    },
+    {
+      "name": "normalize Gemini generation settings and preserve zero",
+      "hook": "ingress",
+      "args": [
+        {
+          "model": "Gemini 测试"
+        },
+        {
+          "body": {
+            "generationConfig": {
+              "temperature": 0,
+              "topP": 0.9,
+              "maxOutputTokens": 64
+            },
+            "contents": [
+              {
+                "parts": [
+                  {
+                    "text": "example content"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "action": "continue",
+        "notice": "model=\"Gemini 测试\", temperature=0, top_p=0.9, max_output_tokens=64, contents=1"
+      }
+    },
+    {
+      "name": "fit full parameter pairs within the notice limit",
+      "hook": "ingress",
+      "args": [
+        {},
+        {
+          "body": {
+            "model": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stream": false,
+            "temperature": 0.2,
+            "top_p": 0.7,
+            "top_k": 35,
+            "max_tokens": 64,
+            "max_completion_tokens": 128,
+            "max_output_tokens": 256,
+            "reasoning_effort": "medium",
+            "messages": [
+              {}
+            ],
+            "tools": [
+              {}
+            ],
+            "frequency_penalty": -0.5,
+            "seed": 14,
+            "n": 2
+          }
+        }
+      ],
+      "expected": {
+        "action": "continue",
+        "notice": "model=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, stream=false, temperature=0.2, top_p=0.7, top_k=35, max_tokens=64, max_completion_tokens=128, max_output_tokens=256, … (+6)"
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "newapi-plugin-dev": {
+      "commit": "739cbae181dcedc381528503d941eee49445f7cd",
+      "computedHash": "b16bcea0046c0b1d9ec66a313039d4c119a5b33f6169e925ad73a2ee39daf58c",
+      "skillPath": "skills/newapi-plugin-dev/SKILL.md",
+      "source": "QuantumNous/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
