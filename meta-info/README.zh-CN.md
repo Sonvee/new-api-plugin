@@ -20,7 +20,7 @@ locale: zh-CN
 后台菜单和试运行说明参见 [New API 请求处理文档](https://docs.newapi.ai/zh/docs/guide/feature-guide/admin/request-processing)。
 
 1. 确认网关支持请求处理插件。New API `v1.0.0-rc.50` 引入了请求处理功能。本插件用 `v1.0.0-rc.52` 的官方 CLI 通过验证。
-2. 用 Root 账号打开插件管理，选择「上传插件」，上传最新版 `plugin.js` 并启用。已安装 `0.1.0` 时，在插件管理确认当前启用版本为 `0.1.1`。
+2. 用 Root 账号打开插件管理，选择「上传插件」，上传最新版 `plugin.js` 并启用。如果已经安装过该插件，在插件管理确认当前启用版本为 `0.1.2`。
 3. 在「请求处理」里添加一个实例，选择「请求参数详情」。可以先选测试分组，或者只填一个测试模型。需要覆盖所有匹配的转发请求时，将「用在哪里」设为「所有请求」，将模型范围设为「所有模型」。
 4. 如果已有会改写请求体的入口插件，把这个实例排在那些插件前面，以便记录调用方提交的值。
 
@@ -42,16 +42,18 @@ locale: zh-CN
 在试运行结果的「用户在日志中看到的内容」中，应显示以下摘要。
 
 ```text
-model=gpt-4o-mini, stream=false, temperature=0.4, top_p=0.9, max_tokens=64, messages=1
+model=gpt-4o-mini, stream=false, temperature=0.4, top_p=0.9, max_tokens=64, messages=1, prompt=只回复 OK
 ```
 
 用你的 New API 客户端发一条实际请求，例如 `POST /v1/chat/completions`。将示例模型替换为网关已配置且支持这些参数的模型。打开新生成的「使用日志」详情，展开「请求处理」，查看「请求参数详情」卡片。`request_parameters × N` 表示插件识别的参数项数，包含因长度上限而省略的项。
 
-摘要记录常见采样参数、输出 token 上限、推理设置，以及消息或工具的数量。它从选定字段取值，消息正文、工具定义、附件、请求头和 API Key 不进入这条说明。New API 的 `notice` 上限是 200 字符，超出时用 `… (+N)` 标出省略项数。它随新请求生成，旧日志不会补写。
+摘要记录常见采样参数、输出 token 上限、推理设置，以及消息或工具的数量。`prompt=` 显示最近一条含文本的用户消息，将换行和连续空白合并成空格。参数与提示词共用 200 字符，长提示词以 `…` 结尾，`… (+N)` 表示有 N 个参数项因长度被省略。
+
+能查看对应使用日志的账号也能看到提示词预览。摘要随新请求生成，历史日志保留当时的记录。
 
 ## 4. 用官方 CLI 验证改动
 
-在 `meta-info` 目录运行以下命令。`lint` 使用网关的插件加载器检查源码。`test` 用 `fixture.json` 调用 `ingress`，验证参数值、消息计数和说明长度。
+在 `meta-info` 目录运行以下命令。`lint` 使用网关的插件加载器检查源码。`test` 用 `fixture.json` 调用 `ingress`，验证参数值、消息计数和提示词预览。
 
 ```powershell
 new-api plugin lint plugin.js

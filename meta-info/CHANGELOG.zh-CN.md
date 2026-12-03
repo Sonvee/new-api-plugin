@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: meta-info
-version: "0.1.1"
+version: "0.1.2"
 locale: zh-CN
 ---
 # Changelog
 
-## [0.1.1]
+## [0.1.2]
 
-### Fixed
+### Added
 
-- 修复请求参数摘要未显示在使用日志详情「请求处理」栏的问题。
+- 在使用日志的请求参数旁显示最近一条含文本的用户消息预览。

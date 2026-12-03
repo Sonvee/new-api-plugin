@@ -1,15 +1,15 @@
 ---
 changelogVersion: 1
 plugin: meta-info
-version: "0.1.1"
+version: "0.1.2"
 locale: en
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [0.1.1]
+## [0.1.2]
 
-### Fixed
+### Added
 
-- Keep the request parameter summary in the Request Processing section of each matching usage log entry.
+- Show a preview of the latest user message containing text alongside request parameters in the usage log.

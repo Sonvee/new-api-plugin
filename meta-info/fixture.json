@@ -1,7 +1,7 @@
 {
   "cases": [
     {
-      "name": "record selected parameters and count messages",
+      "name": "record selected parameters and the user prompt",
       "hook": "ingress",
       "args": [
         {
@@ -28,7 +28,7 @@
       ],
       "expected": {
         "action": "continue",
-        "notice": "model=gpt-4o-mini, stream=false, temperature=0.4, top_p=0.9, max_tokens=64, messages=1",
+        "notice": "model=gpt-4o-mini, stream=false, temperature=0.4, top_p=0.9, max_tokens=64, messages=1, prompt=只回复 OK",
         "findings": [
           {
             "rule": "parameter-summary",
@@ -66,7 +66,7 @@
       ],
       "expected": {
         "action": "continue",
-        "notice": "model=\"Gemini 测试\", temperature=0, top_p=0.9, max_output_tokens=64, contents=1",
+        "notice": "model=\"Gemini 测试\", temperature=0, top_p=0.9, max_output_tokens=64, contents=1, prompt=example content",
         "findings": [
           {
             "rule": "parameter-summary",
@@ -112,6 +112,46 @@
             "rule": "parameter-summary",
             "category": "request_parameters",
             "count": 14
+          }
+        ]
+      }
+    },
+    {
+      "name": "preview the latest Responses user text without splitting an emoji",
+      "hook": "ingress",
+      "args": [
+        {},
+        {
+          "body": {
+            "model": "demo",
+            "stream": false,
+            "input": [
+              { "role": "system", "content": "system instructions" },
+              { "role": "user", "content": "earlier prompt" },
+              {
+                "role": "user",
+                "content": [
+                  { "type": "input_image", "image_url": "https://example.com/image.png" },
+                  { "type": "input_text", "text": "A user asks for a detailed answer.\nA user asks for a detailed answer. A user asks for a detailed answer. A user asks for a detailed answer. Give steps🙂 and examples." }
+                ]
+              },
+              { "role": "assistant", "content": "prior answer" },
+              {
+                "role": "user",
+                "content": [{ "type": "input_image", "image_url": "https://example.com/other.png" }]
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "action": "continue",
+        "notice": "model=demo, stream=false, input_items=5, prompt=A user asks for a detailed answer. A user asks for a detailed answer. A user asks for a detailed answer. A user asks for a detailed answer. Give steps…",
+        "findings": [
+          {
+            "rule": "parameter-summary",
+            "category": "request_parameters",
+            "count": 3
           }
         ]
       }
