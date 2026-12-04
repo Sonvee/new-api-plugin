@@ -262,7 +262,7 @@ test('archives the matching usage log with its exact 19 fields after the respons
     id: 9007199254740993n.toString(), user_id: 23, created_at: 1796373275, type: 2,
     content: 'web_search called 2 times', username: 'test-user', token_name: 'test-token',
     model_name: 'test-model', quota: 9888, prompt_tokens: 67649, completion_tokens: 0,
-    use_time: 35, is_stream: false, channel: 125, channel_name: 'Test channel', token_id: 41,
+    use_time: 35, is_stream: false, channel: 125, channel_name: '测试渠道 - Flux', token_id: 41,
     group: 'Test group', ip: '', request_id: requestId,
   };
   const query = Promise.withResolvers();
@@ -298,10 +298,19 @@ test('archives the matching usage log with its exact 19 fields after the respons
 
   const meta = await readMeta(path, value => Boolean(value.usage_log));
   assert.equal(lookups, 2);
+  assert.equal(meta.channel, row.channel);
+  assert.equal(meta.channel_name, row.channel_name);
   const metadataText = await readFile(join(path, 'meta.json'), 'utf8');
   const exact = JSON.parse(metadataText, (key, value, context) => key === 'id' ? context.source : value);
   assert.deepEqual(exact.usage_log, row);
   assert.notEqual(meta.request_id, meta.usage_log.request_id);
   assert.equal(meta.new_api_request_id, meta.usage_log.request_id);
   assert.doesNotMatch(metadataText, /test-log-access-token|excluded-field|other-request/);
+
+  const otherChannel = { id: 126, type: 1 };
+  assert.equal((await postReport(t, url, 'raw', { channel: otherChannel }, { requestId, cost: {} })).status, 204);
+  const reported = await readMeta(path);
+  assert.equal(reported.channel, otherChannel.id);
+  assert.equal(reported.channel_name, null);
+  assert.equal(reported.usage_log.channel_name, row.channel_name);
 });

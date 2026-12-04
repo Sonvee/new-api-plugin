@@ -1,7 +1,7 @@
 ---
 locale: zh-CN
 ---
-# 请求参数详情
+# 请求参数归档
 
 归档代理把客户端提交的 HTTP 正文和 New API 返回的 HTTP 正文写到文件。`plugin.js` 在「使用日志 → 请求处理」中显示常用参数摘要，并通过归档回调为请求文件补充用户、渠道和用量信息。归档无需数据库。
 
@@ -47,11 +47,12 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 ## 安装插件与配置归档
 
-1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.4.0`。更新已有的归档代理时，同步替换 `archive-proxy/` 下的 `proxy.mjs`、`archive.mjs`、`readable.mjs`、`report.mjs`、`usage-log.mjs`。
-2. 在「请求处理」添加并启用「请求参数详情」实例。需要查看调用方原始参数时，将实例排在会改写入口请求体的插件前面。
+1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.4.1`。更新已有的归档代理时，同步替换 `archive-proxy/` 下的 `proxy.mjs`、`archive.mjs`、`readable.mjs`、`report.mjs`、`usage-log.mjs`。
+2. 在「请求处理」添加并启用「请求参数归档」实例。需要查看调用方原始参数时，将实例排在会改写入口请求体的插件前面。
 3. 在实例设置中选择要显示的内容，包括「模型与流式状态」「生成参数」「消息与工具数量」。三项默认开启，全部关闭时不生成参数摘要。
-4. 在归档代理的环境变量 `ARCHIVE_REPORT_SECRET` 和插件的「归档回调密钥」中填写同一个独立密钥。在「归档回调地址」中填写 New API 可以访问的 `/_archive/report` 地址。在同一个 Docker Compose 网络中，服务名为 `archive-proxy` 时可填写 `http://archive-proxy:3100/_archive/report`，前提是 New API 的出站访问策略允许该地址。
-5. 在「归档类型」下拉菜单中选择新请求的正文格式。建议每条请求只匹配一个填有回调地址的实例。
+4. 运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
+5. 「归档回调地址」留空时使用 `http://archive-proxy:3100/_archive/report`。默认地址适用于 New API 和 `archive-proxy` 共用 Docker 网络且 New API 的出站访问策略允许该地址的部署。其他部署可填写 New API 能访问的 `/_archive/report` 地址。
+6. 在「归档类型」下拉菜单中选择新请求的正文格式。建议每条请求只匹配一个填有回调密钥的实例。
 
 | 归档类型 | 正文文件 |
 | --- | --- |
@@ -72,6 +73,8 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 - `id`、`user_id`、`created_at`、`type`、`content`、`username`、`token_name`
 - `model_name`、`quota`、`prompt_tokens`、`completion_tokens`、`use_time`、`is_stream`
 - `channel`、`channel_name`、`token_id`、`group`、`ip`、`request_id`
+
+使用日志与归档的渠道 ID 一致时，`meta.json` 顶层的 `channel` 旁也会显示 `channel_name`。
 
 `usage_log.request_id` 是 New API 日志的请求 ID。`usage_log.created_at` 和 `usage_log.use_time` 沿用日志的秒单位。IP 按网关实际返回的值保存，网关未记录 IP 时可能为空字符串。存在多条匹配记录时，优先保存消费记录，其次保存错误记录。配置令牌后，若网关返回了请求 ID 但查询失败或没有匹配的日志，`usage_log` 为 `null`。可以按归档 UUID 在代理日志中定位查询错误。
 

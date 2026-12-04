@@ -2,7 +2,7 @@
 translations:
   zh-CN: README.zh-CN.md
 ---
-# Request Parameters
+# Request Parameter Archive
 
 The New API plugin shows selected parameters in **Usage Logs → Request Processing**. Its companion proxy archives client requests and gateway responses to files, including streaming SSE. A callback can add user, channel, and usage details to each archive.
 
@@ -44,11 +44,12 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.4.0`. When updating an existing proxy, copy `proxy.mjs`, `archive.mjs`, `readable.mjs`, `report.mjs`, and `usage-log.mjs` together.
-2. Add and enable a Request Parameters instance under **Request Processing**. Place it before ingress plugins that rewrite the request to see client-supplied parameter values.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.4.1`. When updating an existing proxy, copy `proxy.mjs`, `archive.mjs`, `readable.mjs`, `report.mjs`, and `usage-log.mjs` together.
+2. Add and enable a Request Parameter Archive instance under **Request Processing**. Place it before ingress plugins that rewrite the request to see client-supplied parameter values.
 3. In the instance settings, choose whether to include **Model and streaming**, **Generation parameters**, and **Message and tool counts**. All three are enabled by default. Turning all three off suppresses the summary.
-4. Set the same dedicated secret in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. Set **Archive callback URL** to a `/_archive/report` address that New API can reach. On a shared Docker Compose network, `http://archive-proxy:3100/_archive/report` works if the service is named `archive-proxy` and New API's outbound policy allows that address.
-5. Select an **Archive format**. Configure one callback-enabled instance per archived request.
+4. Generate a dedicated callback secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
+5. Leave **Archive callback URL** blank to use `http://archive-proxy:3100/_archive/report`. The default assumes that New API shares a Docker network with a service named `archive-proxy` and that its outbound policy permits the address. Enter a reachable `/_archive/report` URL to override it.
+6. Select an **Archive format**. Configure one callback-enabled instance per archived request.
 
 | Archive format | Body files |
 | --- | --- |
@@ -71,6 +72,8 @@ The `usage_log` object in `meta.json` preserves the log API values and field nam
 - `id`, `user_id`, `created_at`, `type`, `content`, `username`, `token_name`
 - `model_name`, `quota`, `prompt_tokens`, `completion_tokens`, `use_time`, `is_stream`
 - `channel`, `channel_name`, `token_id`, `group`, `ip`, `request_id`
+
+The archive also shows `channel_name` next to `channel` at the top level of `meta.json` when the usage log matches that channel ID.
 
 `usage_log.request_id` comes from the New API log. The log's `created_at` and `use_time` are in seconds. The IP is copied as returned and can be empty. When several records match, consumption records take precedence over error records. With the token configured and a gateway request ID available, `usage_log` is `null` if the lookup fails or no matching record is found. Lookup errors are logged with the archive UUID.
 

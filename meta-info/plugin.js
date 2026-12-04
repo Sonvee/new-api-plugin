@@ -2,12 +2,12 @@
 export const meta = {
   apiVersion: 1,
   key: 'meta-info',
-  name: { en: 'Request Parameters', zh: '请求参数详情' },
-  version: '0.4.0',
+  name: { en: 'Request Parameter Archive', zh: '请求参数归档' },
+  version: '0.4.1',
   author: { name: 'Sonvee' },
   description: {
-    en: 'Show client request parameters in the usage log',
-    zh: '在使用日志中显示常用请求参数',
+    en: 'Show request parameters in usage logs and send usage details to the archive proxy',
+    zh: '在使用日志中显示请求参数，并为文件归档补充调用信息',
   },
   optional: true,
   configSchema: {
@@ -40,8 +40,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive format', zh: '归档类型' },
         description: {
-          en: 'Applies to new requests through the archive proxy when its callback is configured',
-          zh: '配置归档回调后，适用于经过归档代理的新请求',
+          en: 'Applies to new requests through the archive proxy when it receives the callback',
+          zh: '归档代理收到回调后，按此格式保存该次请求',
         },
         enum: ['raw', 'processed', 'both'],
         enumTitles: [
@@ -54,11 +54,20 @@ export const meta = {
       archiveReportUrl: {
         type: 'string',
         title: { en: 'Archive callback URL', zh: '归档回调地址' },
+        description: {
+          en: 'Receives the archive format and usage details from New API. Leave blank to use the default address on the shared Docker network',
+          zh: '接收 New API 发来的归档类型和调用信息。与归档代理共用 Docker 网络时可留空，使用默认地址',
+        },
         format: 'url',
+        default: 'http://archive-proxy:3100/_archive/report',
       },
       archiveReportSecret: {
         type: 'string',
         title: { en: 'Archive callback secret', zh: '归档回调密钥' },
+        description: {
+          en: 'Authenticates the callback. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy. Leave blank to disable callbacks',
+          zh: '用于验证归档回调。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值。留空则不发送回调',
+        },
         format: 'password',
       },
     },
@@ -177,10 +186,10 @@ export function ingress(ctx, req) {
  */
 export function report(ctx, record) {
   const { archiveMode = 'raw', archiveReportUrl, archiveReportSecret } = ctx.config ?? {};
-  if (!archiveReportUrl || !archiveReportSecret || !record.requestId) return;
+  if (!archiveReportSecret || !record.requestId) return;
 
   const response = utils.fetch({
-    url: archiveReportUrl,
+    url: archiveReportUrl?.trim() || meta.configSchema.properties.archiveReportUrl.default,
     method: 'POST',
     headers: { Authorization: `Bearer ${archiveReportSecret}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({

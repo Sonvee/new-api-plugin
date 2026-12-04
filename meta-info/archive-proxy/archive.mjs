@@ -30,6 +30,8 @@ export async function createArchive(root, request, path) {
       username: null,
       token_id: null,
       token_name: null,
+      channel: null,
+      channel_name: null,
       archive_mode: 'raw',
       started_at: startedAt,
       method: request.method,
@@ -113,6 +115,11 @@ async function writeMetadata(archive) {
 export function updateArchive(archive) {
   archive.metadataWrite = (archive.metadataWrite ?? Promise.resolve()).catch(() => {}).then(async () => {
     if (archive.report) Object.assign(archive.meta, archive.report.metadata);
+    if (archive.meta.usage_log) {
+      const { channel, channel_name } = archive.meta.usage_log;
+      archive.meta.channel ??= channel;
+      archive.meta.channel_name = channel !== null && channel === archive.meta.channel ? channel_name : null;
+    }
     if (archive.meta.archive_mode !== 'raw' && !archive.readable) {
       try {
         archive.readable = await writeReadableBodies(archive.directory, archive.meta);
