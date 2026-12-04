@@ -44,10 +44,10 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.4.1`. When updating an existing proxy, copy `proxy.mjs`, `archive.mjs`, `readable.mjs`, `report.mjs`, and `usage-log.mjs` together.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.4.2`. When updating an existing proxy, copy `proxy.mjs`, `archive.mjs`, `readable.mjs`, `report.mjs`, and `usage-log.mjs` together.
 2. Add and enable a Request Parameter Archive instance under **Request Processing**. Place it before ingress plugins that rewrite the request to see client-supplied parameter values.
 3. In the instance settings, choose whether to include **Model and streaming**, **Generation parameters**, and **Message and tool counts**. All three are enabled by default. Turning all three off suppresses the summary.
-4. Generate a dedicated callback secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
+4. To save readable data or add metadata through callbacks, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
 5. Leave **Archive callback URL** blank to use `http://archive-proxy:3100/_archive/report`. The default assumes that New API shares a Docker network with a service named `archive-proxy` and that its outbound policy permits the address. Enter a reachable `/_archive/report` URL to override it.
 6. Select an **Archive format**. Configure one callback-enabled instance per archived request.
 

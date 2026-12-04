@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'meta-info',
   name: { en: 'Request Parameter Archive', zh: '请求参数归档' },
-  version: '0.4.1',
+  version: '0.4.2',
   author: { name: 'Sonvee' },
   description: {
     en: 'Show request parameters in usage logs and send usage details to the archive proxy',
@@ -40,8 +40,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive format', zh: '归档类型' },
         description: {
-          en: 'Applies to new requests through the archive proxy when it receives the callback',
-          zh: '归档代理收到回调后，按此格式保存该次请求',
+          en: 'Readable data only and Raw and readable data require the Archive callback secret. With the secret blank, the proxy saves raw data only',
+          zh: '选择「仅处理后数据」或「原始和处理后数据」时，需要填写归档回调密钥。密钥留空时，归档代理仅保存原始数据',
         },
         enum: ['raw', 'processed', 'both'],
         enumTitles: [
@@ -65,8 +65,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive callback secret', zh: '归档回调密钥' },
         description: {
-          en: 'Authenticates the callback. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy. Leave blank to disable callbacks',
-          zh: '用于验证归档回调。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值。留空则不发送回调',
+          en: 'Authenticates archive callbacks and is required for readable data. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
+          zh: '用于验证归档回调，保存处理后数据时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
         },
         format: 'password',
       },
