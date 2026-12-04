@@ -157,6 +157,58 @@
       }
     },
     {
+      "name": "hide generation parameters and counts while keeping model and streaming",
+      "hook": "ingress",
+      "args": [
+        { "config": { "showGenerationParameters": false, "showMessageAndToolCounts": false } },
+        {
+          "body": {
+            "model": "demo",
+            "stream": false,
+            "temperature": 0.4,
+            "reasoning_effort": "low",
+            "parallel_tool_calls": true,
+            "messages": [{}],
+            "tools": [{}],
+            "frequency_penalty": 0.5
+          }
+        }
+      ],
+      "expected": {
+        "action": "continue",
+        "notice": "model=demo, stream=false",
+        "findings": [{ "rule": "parameter-summary", "category": "request_parameters", "count": 2 }]
+      }
+    },
+    {
+      "name": "hide model and stream while retaining fields from the enabled groups",
+      "hook": "ingress",
+      "args": [
+        { "model": "fallback", "config": { "showModelAndStream": false } },
+        { "body": { "stream": true, "temperature": 0, "messages": [{}], "frequency_penalty": 0.5 } }
+      ],
+      "expected": {
+        "action": "continue",
+        "notice": "temperature=0, messages=1, frequency_penalty=0.5",
+        "findings": [{ "rule": "parameter-summary", "category": "request_parameters", "count": 3 }]
+      }
+    },
+    {
+      "name": "skip the summary when all three switches are off",
+      "hook": "ingress",
+      "args": [
+        {
+          "config": {
+            "showModelAndStream": false,
+            "showGenerationParameters": false,
+            "showMessageAndToolCounts": false
+          }
+        },
+        { "body": { "model": "demo", "temperature": 0.4, "messages": [{}] } }
+      ],
+      "expected": { "action": "continue" }
+    },
+    {
       "name": "keep a log entry when no selected parameters are present",
       "hook": "ingress",
       "args": [

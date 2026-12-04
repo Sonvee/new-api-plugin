@@ -8,7 +8,10 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 
+import { meta as pluginMeta, report as sendPluginReport } from '../plugin.js';
 import { createArchiveProxy } from './proxy.mjs';
+
+const REPORT_SECRET = 'archive-test-secret';
 
 async function listen(server, t) {
   server.listen(0, '127.0.0.1');
@@ -22,10 +25,12 @@ async function listen(server, t) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-async function setup(t, handler) {
+async function setup(t, handler, proxyOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), 'meta-info-proxy-'));
   const upstreamUrl = await listen(createServer(handler), t);
-  const url = await listen(createArchiveProxy({ upstreamUrl, archiveDir: root }), t);
+  const url = await listen(createArchiveProxy({
+    upstreamUrl, archiveDir: root, reportSecret: REPORT_SECRET, ...proxyOptions,
+  }), t);
   t.after(() => rm(root, { recursive: true, force: true }));
   return { url, root };
 }
@@ -51,17 +56,34 @@ async function archivePath(root, response) {
   return join(root, day, id);
 }
 
-async function readMeta(path) {
+async function readMeta(path, ready = () => true) {
   const metaPath = join(path, 'meta.json');
   for (let attempt = 0; attempt < 100; attempt += 1) {
     try {
-      return JSON.parse(await readFile(metaPath, 'utf8'));
+      const meta = JSON.parse(await readFile(metaPath, 'utf8'));
+      if (ready(meta)) return meta;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      await delay(10);
     }
+    await delay(10);
   }
-  assert.fail('Archive metadata was not written');
+  assert.fail('Archive metadata did not reach the expected state');
+}
+
+async function postReport(t, url, archiveMode, ctx, record, secret = REPORT_SECRET) {
+  const send = t.mock.fn(() => ({ status: 204 }));
+  globalThis.utils = { fetch: send };
+  try {
+    sendPluginReport({
+      ...ctx,
+      config: { archiveMode, archiveReportUrl: `${url}/_archive/report`, archiveReportSecret: secret },
+    }, record);
+  } finally {
+    delete globalThis.utils;
+  }
+  assert.equal(send.mock.callCount(), 1);
+  const [{ url: address, ...options }] = send.mock.calls[0].arguments;
+  return fetch(address, options);
 }
 
 test('archives long JSON and a compressed response with byte-for-byte fidelity', { timeout: 8000 }, async (t) => {
@@ -95,40 +117,87 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
   assert.equal(meta.response_content_encoding, 'gzip');
   assert.equal(meta.request_complete, true);
   assert.equal(meta.response_complete, true);
+  assert.equal(meta.archive_mode, 'raw');
+  assert.equal(pluginMeta.configSchema.properties.archiveMode.default, 'raw');
+  assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.body', 'response.body']);
   assert.doesNotMatch(JSON.stringify(meta), /test-query|test-auth|test-cookie|client-supplied-id/);
 });
 
-test('writes and forwards the first SSE event before the gateway finishes', { timeout: 8000 }, async (t) => {
-  const first = Buffer.from('data: {"delta":"第一段🙂"}\r\n\r\n');
-  const last = Buffer.from('data: [DONE]\r\n\r\n');
+test('forwards SSE immediately and keeps both archives with New API usage metadata', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-sse-id';
+  const first = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"第一段🙂"}}]}\r\n\r\n');
+  const last = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"第二段"},"finish_reason":"stop"}]}\r\n\r\ndata: [DONE]\r\n\r\n');
   const finish = Promise.withResolvers();
   t.after(() => finish.resolve());
   const { url, root } = await setup(t, async (req, res) => {
     await readBody(req);
-    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'x-oneapi-request-id': requestId });
     res.write(first);
     await finish.promise;
     res.end(last);
   });
 
-  const response = await post(`${url}/v1/responses`, '{"stream":true}');
+  const response = await post(`${url}/v1/chat/completions`, '{"stream":true}', { 'content-type': 'application/json' });
   const chunks = response[Symbol.asyncIterator]();
   assert.deepEqual((await chunks.next()).value, first);
   const path = await archivePath(root, response);
   assert.deepEqual(await readFile(join(path, 'response.body')), first);
+  const ctx = { model: 'chat', upstreamModel: 'actual-chat', group: 'Team', channel: { id: 7, type: 1 }, attempt: 0 };
+  const record = {
+    requestId,
+    user: { id: 23, username: 'caller' },
+    token: { id: 41, name: 'automation', key: 'not-forwarded' },
+    request: { body: { prompt: 'not-forwarded' } },
+    response: { stream: true },
+    usage: { promptTokens: 12, completionTokens: 0 },
+    cost: { quota: 560, usd: 0.00112 },
+    startedAt: 1796364124314,
+    durationMs: 37,
+    firstResponseMs: 5,
+  };
+  assert.equal((await postReport(t, url, 'processed', ctx, record, 'wrong-secret')).status, 401);
+  assert.equal((await postReport(t, url, 'both', ctx, record)).status, 204);
   finish.resolve();
   const tail = [];
   for await (const chunk of chunks) tail.push(chunk);
   assert.deepEqual(Buffer.concat(tail), last);
   assert.deepEqual(await readFile(join(path, 'response.body')), Buffer.concat([first, last]));
-  assert.equal((await readMeta(path)).response_complete, true);
+  const meta = await readMeta(path);
+  assert.equal(meta.response_complete, true);
+  assert.equal(meta.archive_mode, 'both');
+  assert.equal(meta.new_api_request_id, requestId);
+  assert.equal(meta.user_id, 23);
+  assert.equal(meta.username, 'caller');
+  assert.equal(meta.token_id, 41);
+  assert.equal(meta.token_name, 'automation');
+  assert.equal(meta.model_name, 'chat');
+  assert.equal(meta.upstream_model, 'actual-chat');
+  assert.equal(meta.group, 'Team');
+  assert.equal(meta.channel, 7);
+  assert.equal(meta.channel_type, 1);
+  assert.equal(meta.channel_attempt, 0);
+  assert.equal(meta.is_stream, true);
+  assert.equal(meta.prompt_tokens, 12);
+  assert.equal(meta.completion_tokens, 0);
+  assert.equal(meta.quota, 560);
+  assert.equal(meta.cost_usd, 0.00112);
+  assert.equal(meta.new_api_started_at_ms, record.startedAt);
+  assert.equal(meta.duration_ms, 37);
+  assert.equal(meta.first_response_ms, 5);
+  assert.doesNotMatch(JSON.stringify(meta), /not-forwarded|archive-test-secret/);
+  assert.deepEqual(JSON.parse(await readFile(join(path, 'request.json'), 'utf8')), { stream: true });
+  const readable = JSON.parse(await readFile(join(path, 'response.json'), 'utf8'));
+  assert.equal(readable.choices[0].message.content, '第一段🙂第二段');
+  assert.equal(readable.events.at(-1).data, '[DONE]');
+  assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.body', 'request.json', 'response.body', 'response.json']);
 });
 
 test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, async (t) => {
-  const first = Buffer.from('data: partial\n\n');
+  const first = Buffer.from('data: partial\n');
+  const requestId = 'gateway-disconnect-id';
   const { url, root } = await setup(t, async (req, res) => {
     await readBody(req);
-    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'x-oneapi-request-id': requestId });
     res.write(first);
   });
 
@@ -140,7 +209,40 @@ test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, 
   const meta = await readMeta(path);
   assert.equal(meta.request_complete, true);
   assert.equal(meta.response_complete, false);
+  assert.equal((await postReport(t, url, 'processed', {}, { requestId })).status, 204);
+  assert.deepEqual((await readMeta(path)).raw_fallback, ['response.body']);
+  const readable = JSON.parse(await readFile(join(path, 'response.json'), 'utf8'));
+  assert.equal(readable.complete, false);
+  assert.equal(readable.partial_event.data, 'partial');
   assert.deepEqual(await readFile(join(path, 'response.body')), first);
+});
+
+test('keeps only readable JSON after a late report in processed mode', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-processed-id';
+  const { url, root } = await setup(t, async (req, res) => {
+    await readBody(req);
+    res.writeHead(200, {
+      'content-type': 'application/json',
+      'content-encoding': 'gzip',
+      'x-oneapi-request-id': requestId,
+    }).end(gzipSync('{"output":"保留格式🙂"}'));
+  });
+  const response = await post(`${url}/v1/responses`, '{"id":9007199254740993}', { 'content-type': 'application/json' });
+  await readBody(response);
+  const path = await archivePath(root, response);
+  assert.equal((await readMeta(path)).archive_mode, 'raw');
+  const record = { requestId, response: { stream: false }, cost: { quota: 0, usd: 0 } };
+  assert.equal((await postReport(t, url, 'processed', {}, record)).status, 204);
+  assert.equal((await postReport(t, url, 'both', {}, record)).status, 204);
+  assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.json', 'response.json']);
+  assert.equal(await readFile(join(path, 'request.json'), 'utf8'), '{\n  "id": 9007199254740993\n}\n');
+  assert.deepEqual(JSON.parse(await readFile(join(path, 'response.json'), 'utf8')), { output: '保留格式🙂' });
+  const meta = await readMeta(path);
+  assert.equal(meta.archive_mode, 'processed');
+  assert.equal(meta.is_stream, false);
+  assert.equal(meta.prompt_tokens, null);
+  assert.equal(meta.quota, 0);
+  assert.deepEqual(meta.raw_fallback, []);
 });
 
 test('forwards paths outside the archive selection without writing files', { timeout: 8000 }, async (t) => {
@@ -151,4 +253,55 @@ test('forwards paths outside the archive selection without writing files', { tim
   assert.equal((await readBody(response)).toString(), 'example');
   assert.equal(response.headers['x-archive-request-id'], undefined);
   assert.deepEqual(await readdir(root), []);
+});
+
+test('archives the matching usage log with its exact 19 fields after the response', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-log-id';
+  const logAccessToken = 'test-log-access-token';
+  const row = {
+    id: 9007199254740993n.toString(), user_id: 23, created_at: 1796373275, type: 2,
+    content: 'web_search called 2 times', username: 'test-user', token_name: 'test-token',
+    model_name: 'test-model', quota: 9888, prompt_tokens: 67649, completion_tokens: 0,
+    use_time: 35, is_stream: false, channel: 125, channel_name: 'Test channel', token_id: 41,
+    group: 'Test group', ip: '', request_id: requestId,
+  };
+  const query = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  t.after(() => release.resolve());
+  let lookups = 0;
+  const { url, root } = await setup(t, async (req, res) => {
+    if (req.method === 'GET') {
+      query.resolve({ path: req.url, authorization: req.headers.authorization });
+      await release.promise;
+      lookups += 1;
+      const items = lookups === 1 ? [] : [
+        { ...row, request_id: 'other-request' },
+        { ...row, type: 5, content: 'Previous failed channel attempt' },
+        { ...row, id: JSON.rawJSON(row.id), other: 'excluded-field' },
+      ];
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ success: true, data: { items } }));
+      return;
+    }
+    await readBody(req);
+    res.writeHead(200, { 'x-oneapi-request-id': requestId }).end('complete');
+  }, { logAccessToken });
+
+  const response = await post(`${url}/v1/chat/completions`, '{}');
+  assert.equal((await readBody(response)).toString(), 'complete');
+  const path = await archivePath(root, response);
+  const observed = await query.promise;
+  assert.equal(observed.path, `/api/log/?request_id=${requestId}&page_size=10`);
+  assert.equal(observed.authorization, `Bearer ${logAccessToken}`);
+  assert.equal((await readMeta(path)).usage_log, null);
+  release.resolve();
+
+  const meta = await readMeta(path, value => Boolean(value.usage_log));
+  assert.equal(lookups, 2);
+  const metadataText = await readFile(join(path, 'meta.json'), 'utf8');
+  const exact = JSON.parse(metadataText, (key, value, context) => key === 'id' ? context.source : value);
+  assert.deepEqual(exact.usage_log, row);
+  assert.notEqual(meta.request_id, meta.usage_log.request_id);
+  assert.equal(meta.new_api_request_id, meta.usage_log.request_id);
+  assert.doesNotMatch(metadataText, /test-log-access-token|excluded-field|other-request/);
 });

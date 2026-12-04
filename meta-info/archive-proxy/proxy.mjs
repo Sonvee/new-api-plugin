@@ -5,7 +5,9 @@ import { createServer, request as requestHttp } from 'node:http';
 import { request as requestHttps } from 'node:https';
 import { finished, pipeline } from 'node:stream/promises';
 
-import { copyResponse, createArchive, finishArchive, saveRequest } from './archive.mjs';
+import { copyResponse, createArchive, finishArchive, saveRequest, updateArchive } from './archive.mjs';
+import { createReportReceiver, REPORT_PATH } from './report.mjs';
+import { findUsageLog } from './usage-log.mjs';
 
 const ARCHIVE_ID_HEADER = 'x-archive-request-id';
 const DEFAULT_PREFIXES = ['/v1/', '/v1beta/', '/v1alpha/', '/gemini/v1/', '/gemini/v1beta/'];
@@ -49,6 +51,7 @@ async function forward(request, response, upstream, archive, requestLength, sign
     if (archive) {
       headers[ARCHIVE_ID_HEADER] = archive.meta.request_id;
       archive.meta.response_status = reply.statusCode;
+      archive.meta.new_api_request_id = reply.headers['x-oneapi-request-id'] ?? null;
       archive.meta.response_content_type = headers['content-type'] ?? null;
       archive.meta.response_content_encoding = headers['content-encoding'] ?? null;
     }
@@ -99,10 +102,10 @@ async function sendError(response, archive, status, message) {
 
 /**
  * 创建固定上游的 HTTP 反向代理。匹配路径前缀的 POST 请求会归档，其他 HTTP 请求直接转发。
- * @param {{upstreamUrl: string, archiveDir: string, pathPrefixes?: string[]}} options 代理配置。
+ * @param {{upstreamUrl: string, archiveDir: string, pathPrefixes?: string[], reportSecret?: string, logAccessToken?: string}} options 代理配置。
  * @returns {import('node:http').Server} 待监听的 HTTP 服务。
  */
-export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEFAULT_PREFIXES }) {
+export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEFAULT_PREFIXES, reportSecret = '', logAccessToken = '' }) {
   const upstream = new URL(upstreamUrl);
   if (!/^https?:$/.test(upstream.protocol) || upstream.pathname !== '/' ||
       upstream.username || upstream.password || upstream.search || upstream.hash) {
@@ -112,10 +115,15 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
     throw new Error('Configure ARCHIVE_DIR and HTTP path prefixes starting with /');
   }
 
+  const reports = createReportReceiver(reportSecret);
   return createServer(async (request, response) => {
     const path = request.url?.split('?', 1)[0];
     if (!path?.startsWith('/') || path.startsWith('//')) {
       response.writeHead(400).end();
+      return;
+    }
+    if (path === REPORT_PATH) {
+      await reports.receive(request, response);
       return;
     }
 
@@ -154,10 +162,25 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
       }
     } finally {
       if (archive) {
+        const requestId = archive.meta.new_api_request_id;
+        const lookupLog = logAccessToken && requestId;
+        if (lookupLog) archive.meta.usage_log = null;
         try {
+          reports.track(archive);
           await finishArchive(archive);
         } catch (error) {
           console.error('Archive metadata failed', archive.meta.request_id, error.code ?? error.name);
+        }
+        if (lookupLog) {
+          try {
+            const log = await findUsageLog(upstream, logAccessToken, requestId);
+            if (log) {
+              archive.meta.usage_log = log;
+              await updateArchive(archive);
+            }
+          } catch (error) {
+            console.error('Archive usage log lookup failed', archive.meta.request_id, error.code ?? error.name);
+          }
         }
       }
     }
@@ -169,6 +192,8 @@ if (import.meta.main) {
     NEW_API_URL: upstreamUrl,
     ARCHIVE_DIR: archiveDir,
     ARCHIVE_PATH_PREFIXES: prefixes,
+    ARCHIVE_REPORT_SECRET: reportSecret,
+    ARCHIVE_LOG_ACCESS_TOKEN: logAccessToken,
     LISTEN_HOST: host = '127.0.0.1',
     LISTEN_PORT: portValue = '3100',
   } = process.env;
@@ -177,7 +202,7 @@ if (import.meta.main) {
     throw new Error('LISTEN_PORT must be an integer from 1 to 65535');
   }
   const pathPrefixes = prefixes?.split(',').map((prefix) => prefix.trim()).filter(Boolean);
-  const server = createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes });
+  const server = createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes, reportSecret, logAccessToken });
   await mkdir(archiveDir, { recursive: true, mode: 0o700 });
   server.listen(port, host);
   await once(server, 'listening');

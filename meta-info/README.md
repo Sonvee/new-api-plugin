@@ -4,7 +4,7 @@ translations:
 ---
 # Request Parameters
 
-The optional New API plugin shows selected parameters in **Usage Logs → Request Processing**. The companion archive proxy saves full client requests and gateway responses to files, including streaming SSE.
+The New API plugin shows selected parameters in **Usage Logs → Request Processing**. Its companion proxy archives client requests and gateway responses to files, including streaming SSE. A callback can add user, channel, and usage details to each archive.
 
 ## Run the file archive
 
@@ -23,14 +23,55 @@ Each capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The `X-Arc
 
 - `request.body` contains the client's HTTP body. The proxy spools it to disk before forwarding it.
 - `response.body` contains the HTTP body returned through the proxy. The proxy writes SSE chunks as it forwards them. Bodies retain their content encoding, such as gzip.
-- `meta.json` records the path without its query string, content types and encodings, status, timestamps, and completion flags. A partial transport or write leaves the corresponding flag false. A directory without `meta.json` can be in progress or left over from an interrupted process. The flags describe HTTP capture. They do not interpret model-specific SSE events.
+- `request.json` contains the readable request body, with indented JSON or a JSON object containing text.
+- `response.json` includes the response body in a readable format. SSE is listed by event. Chat Completions also combines text and reasoning fragments for each choice.
+- `meta.json` records the path without its query string, content types and encodings, status, timestamps, and completion flags. The flags describe HTTP capture. A directory without `meta.json` may be in progress or left over from an interrupted process.
+
+When a callback arrives, `meta.json` also includes the following fields.
+
+| Details | Fields |
+| --- | --- |
+| Caller and token | `user_id`, `username`, `token_id`, `token_name` |
+| Model and last channel attempt | `model_name`, `upstream_model`, `group`, `channel` (ID), `channel_type`, `channel_attempt` (zero-based) |
+| Streaming and usage | `is_stream`, `prompt_tokens`, `completion_tokens` |
+| Charged quota and cost | `quota`, `cost_usd` |
+| Gateway timing in milliseconds | `new_api_started_at_ms`, `duration_ms`, `first_response_ms` |
+
+Use `new_api_request_id` to find the matching `request_id` in New API usage logs. The archive UUID is stored separately as `request_id`. Fields missing from the callback are stored as `null`.
 
 Store the archive outside the repository and web root. Use a persistent disk with restricted access and your own retention policy. Authorization and Cookie headers are excluded from metadata. Contents submitted inside a body are retained verbatim.
 
-## Install the optional summary
+## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.4.0`. When updating an existing proxy, copy `proxy.mjs`, `archive.mjs`, `readable.mjs`, `report.mjs`, and `usage-log.mjs` together.
 2. Add and enable a Request Parameters instance under **Request Processing**. Place it before ingress plugins that rewrite the request to see client-supplied parameter values.
-3. Send a request and expand **Request Processing** in its usage log. Setting `temperature` to `0.4` on a supported model adds `temperature=0.4` to the summary. The notice is limited to 200 characters.
+3. In the instance settings, choose whether to include **Model and streaming**, **Generation parameters**, and **Message and tool counts**. All three are enabled by default. Turning all three off suppresses the summary.
+4. Set the same dedicated secret in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. Set **Archive callback URL** to a `/_archive/report` address that New API can reach. On a shared Docker Compose network, `http://archive-proxy:3100/_archive/report` works if the service is named `archive-proxy` and New API's outbound policy allows that address.
+5. Select an **Archive format**. Configure one callback-enabled instance per archived request.
+
+| Archive format | Body files |
+| --- | --- |
+| Raw data only (default) | `request.body` and `response.body` |
+| Readable data only | `request.json` and `response.json` |
+| Raw and readable data | Both sets |
+
+All three formats include `meta.json`. A missing or unmatched callback leaves the raw files in place. New API dispatches callbacks asynchronously and can drop reports under load. In readable-only mode the proxy publishes the readable files before deleting their raw counterparts. An incomplete, unsupported, or undecodable body, or one larger than 8 MiB after decompression, retains its raw file, listed in `raw_fallback`. Chat Completions SSE without `[DONE]` also retains its raw response.
+
+Send a test request through the proxy and use `X-Archive-Request-Id` to find the archive. Check `archive_mode` and `user_id` in `meta.json`. With generation parameters enabled, setting `temperature` to `0.4` on a supported model adds `temperature=0.4` to **Request Processing** in the usage log. The notice is limited to 200 characters.
+
+To create readable files in an existing archive with raw bodies, run `node meta-info/archive-proxy/readable.mjs` with the path to the request's archive directory.
+
+## Include the matching New API usage log
+
+Set `ARCHIVE_LOG_ACCESS_TOKEN` on the `archive-proxy` service to a New API administrator personal access token with the `log:read` permission. After completing response forwarding, the proxy looks up the gateway's request ID using `GET /api/log/` at `NEW_API_URL`. This setting works independently of the plugin callback.
+
+The `usage_log` object in `meta.json` preserves the log API values and field names.
+
+- `id`, `user_id`, `created_at`, `type`, `content`, `username`, `token_name`
+- `model_name`, `quota`, `prompt_tokens`, `completion_tokens`, `use_time`, `is_stream`
+- `channel`, `channel_name`, `token_id`, `group`, `ip`, `request_id`
+
+`usage_log.request_id` comes from the New API log. The log's `created_at` and `use_time` are in seconds. The IP is copied as returned and can be empty. When several records match, consumption records take precedence over error records. With the token configured and a gateway request ID available, `usage_log` is `null` if the lookup fails or no matching record is found. Lookup errors are logged with the archive UUID.
 
 See the [Chinese walkthrough](./README.zh-CN.md) for PowerShell and the verification commands.

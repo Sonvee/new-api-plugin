@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rename, writeFile } from 'node:fs/promises';
+import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+import { writeReadableBodies } from './readable.mjs';
 
 const PRIVATE_FILE = { flag: 'wx', mode: 0o600 };
 
@@ -23,6 +25,12 @@ export async function createArchive(root, request, path) {
     responsePath: join(directory, 'response.body'),
     meta: {
       request_id: id,
+      new_api_request_id: null,
+      user_id: null,
+      username: null,
+      token_id: null,
+      token_name: null,
+      archive_mode: 'raw',
       started_at: startedAt,
       method: request.method,
       path,
@@ -83,8 +91,60 @@ export async function* copyResponse(archive, source) {
  * @returns {Promise<void>}
  */
 export async function finishArchive(archive) {
-  const temporaryPath = join(archive.directory, 'meta.json.tmp');
-  const meta = { ...archive.meta, finished_at: new Date().toISOString() };
-  await writeFile(temporaryPath, `${JSON.stringify(meta, null, 2)}\n`, PRIVATE_FILE);
-  await rename(temporaryPath, join(archive.directory, 'meta.json'));
+  archive.meta.finished_at = new Date().toISOString();
+  await updateArchive(archive);
+}
+
+async function writeMetadata(archive) {
+  const temporaryPath = join(archive.directory, `meta.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporaryPath, `${JSON.stringify(archive.meta, null, 2)}\n`, PRIVATE_FILE);
+    await rename(temporaryPath, join(archive.directory, 'meta.json'));
+  } finally {
+    await unlink(temporaryPath).catch(() => {});
+  }
+}
+
+/**
+ * 按顺序保存初始元数据及随后到达的 New API 报告。
+ * @param {Awaited<ReturnType<typeof createArchive>>} archive 已完成正文采集的归档。
+ * @returns {Promise<void>} 元数据已原子发布。
+ */
+export function updateArchive(archive) {
+  archive.metadataWrite = (archive.metadataWrite ?? Promise.resolve()).catch(() => {}).then(async () => {
+    if (archive.report) Object.assign(archive.meta, archive.report.metadata);
+    if (archive.meta.archive_mode !== 'raw' && !archive.readable) {
+      try {
+        archive.readable = await writeReadableBodies(archive.directory, archive.meta);
+      } catch (error) {
+        archive.meta.readable_error = error.code ?? error.name;
+        console.error('Archive readable files failed', archive.meta.request_id, archive.meta.readable_error);
+      }
+    }
+    if (archive.readable) delete archive.meta.readable_error;
+    const processedOnly = archive.meta.archive_mode === 'processed';
+    const sides = [['request', archive.requestPath], ['response', archive.responsePath]];
+    if (processedOnly) {
+      archive.meta.raw_fallback = sides.filter(([side]) => !archive.readable?.[side])
+        .map(([side]) => `${side}.body`);
+    }
+    // 可读正文和元数据成功发布后，才清理本次采集的原始文件。
+    await writeMetadata(archive);
+    if (!processedOnly || !archive.readable) return;
+
+    let cleanupFailed = false;
+    for (const [side, path] of sides) {
+      if (!archive.readable[side]) continue;
+      try {
+        await unlink(path);
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          archive.meta.raw_fallback.push(`${side}.body`);
+          cleanupFailed = true;
+        }
+      }
+    }
+    if (cleanupFailed) await writeMetadata(archive);
+  });
+  return archive.metadataWrite;
 }

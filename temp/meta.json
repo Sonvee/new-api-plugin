@@ -1,0 +1,14 @@
+{
+  "request_id": "db5a3c15-702b-41d2-acd4-568e3e8ad46e",
+  "started_at": "2026-12-04T06:55:38.839Z",
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "request_content_type": "application/json",
+  "request_content_encoding": null,
+  "request_complete": true,
+  "response_status": 200,
+  "response_content_type": "text/event-stream",
+  "response_content_encoding": null,
+  "response_complete": true,
+  "finished_at": "2026-12-04T06:55:50.315Z"
+}
