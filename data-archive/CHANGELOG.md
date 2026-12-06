@@ -1,15 +1,15 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.7.6"
+version: "0.7.7"
 locale: en
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [0.7.6]
+## [0.7.7]
 
-### Fixed
+### Changed
 
-- The default archive paths now include Playground requests to `POST /pg/chat/completions`.
+- Readable archives merge Chat Completions fragments by choice and use the final Responses API snapshot when available.

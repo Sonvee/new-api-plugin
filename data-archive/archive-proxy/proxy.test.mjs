@@ -129,8 +129,8 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
 
 test('archives Playground SSE, forwards it immediately, and applies callback settings', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-sse-id';
-  const first = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"第一段🙂"}}]}\r\n\r\n');
-  const last = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"第二段"},"finish_reason":"stop"}]}\r\n\r\ndata: [DONE]\r\n\r\n');
+  const first = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"第一段🙂","reasoning_content":"先想","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{"}}]}}]}\r\n\r\n');
+  const last = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"第二段","reasoning_content":"再答","tool_calls":[{"index":0,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]}\r\n\r\ndata: [DONE]\r\n\r\n');
   const finish = Promise.withResolvers();
   t.after(() => finish.resolve());
   const { url, root } = await setup(t, async (req, res) => {
@@ -181,9 +181,44 @@ test('archives Playground SSE, forwards it immediately, and applies callback set
   assert.doesNotMatch(JSON.stringify(meta), /not-forwarded|archive-test-secret/);
   assert.deepEqual(JSON.parse(await readFile(join(path, 'request.json'), 'utf8')), { stream: true });
   const readable = JSON.parse(await readFile(join(path, 'response.json'), 'utf8'));
-  assert.equal(readable.choices[0].message.content, '第一段🙂第二段');
-  assert.equal(readable.events.at(-1).data, '[DONE]');
+  assert.deepEqual(readable.choices[0], {
+    index: 0,
+    message: {
+      role: 'assistant',
+      content: '第一段🙂第二段',
+      reasoning_content: '先想再答',
+      tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'lookup', arguments: '{}' } }],
+    },
+    finish_reason: 'tool_calls',
+  });
+  assert.equal(readable.complete, true);
+  assert.equal(Object.hasOwn(readable, 'events'), false);
   assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.body', 'request.json', 'response.body', 'response.json']);
+});
+
+test('keeps the final Responses snapshot without repeating its stream fragments', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-responses-sse-id';
+  const output = [{ type: 'message', content: [{ type: 'output_text', text: '你好' }] }];
+  const finalResponse = { id: 'resp_1', output, usage: { output_tokens: 2 } };
+  const body = [
+    { type: 'response.output_text.delta', delta: '你' },
+    { type: 'response.output_text.delta', delta: '好' },
+    { type: 'response.completed', response: finalResponse },
+  ].map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
+  const { url, root } = await setup(t, async (req, res) => {
+    await readBody(req);
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'x-oneapi-request-id': requestId }).end(body);
+  });
+
+  const response = await post(`${url}/v1/responses`, '{}');
+  assert.equal((await readBody(response)).toString(), body);
+  const path = await archivePath(root, response);
+  await readMeta(path);
+  assert.equal((await postReport(t, url, 'processed', {}, { requestId })).status, 204);
+  assert.deepEqual(JSON.parse(await readFile(join(path, 'response.json'), 'utf8')), {
+    format: 'sse', complete: true, response: finalResponse,
+  });
+  assert.deepEqual((await readMeta(path)).raw_fallback, []);
 });
 
 test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, async (t) => {

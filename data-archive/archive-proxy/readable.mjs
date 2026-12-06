@@ -44,32 +44,115 @@ function parseData(data) {
   }
 }
 
+const CHAT_FIELDS = ['id', 'model', 'created', 'system_fingerprint', 'service_tier', 'usage'];
+const CHUNK_FIELDS = [...CHAT_FIELDS, 'object', 'choices', 'obfuscation'];
+const MESSAGE_TEXT_FIELDS = ['content', 'reasoning_content', 'refusal'];
+const DELTA_FIELDS = ['role', ...MESSAGE_TEXT_FIELDS, 'function_call', 'tool_calls'];
+const FUNCTION_FIELDS = ['name', 'arguments'];
+const LOGPROB_FIELDS = ['content', 'refusal'];
+
+function readIndex(source) {
+  const index = JSON.isRawJSON(source) ? Number(source.rawJSON) : source;
+  return Number.isSafeInteger(index) && index >= 0 ? index : undefined;
+}
+
+function hasExtraFields(value, fields) {
+  return Object.keys(value ?? {}).some(key => !fields.includes(key) && value[key] != null);
+}
+
+function mergeFunction(previous, delta) {
+  const result = { ...previous };
+  for (const key of FUNCTION_FIELDS) {
+    if (typeof delta[key] === 'string') result[key] = (result[key] ?? '') + delta[key];
+  }
+  return result;
+}
+
+/**
+ * 合并每个选项的已知分片，以原事件保留无法合并的信息。
+ * @param {{event?: string, data: any}[]} events 已解析的 Chat Completions 事件。
+ * @returns {Record<string, unknown>} 按选项归并的可读响应。
+ */
 function summarizeChat(events) {
   const choices = new Map();
-  let model;
-  let id;
-  let usage;
-  for (const { data } of events) {
-    if (data?.object !== 'chat.completion.chunk' || !Array.isArray(data.choices)) continue;
-    id ??= data.id;
-    model ??= data.model;
-    usage = data.usage ?? usage;
+  const response = {};
+  const extraEvents = [];
+  for (const entry of events) {
+    const { data, event } = entry;
+    if (data === '[DONE]') continue;
+    if (event === 'error' || data?.object !== 'chat.completion.chunk' || !Array.isArray(data.choices)) {
+      extraEvents.push(entry);
+      continue;
+    }
+    for (const key of CHAT_FIELDS) {
+      if (data[key] != null) response[key] = data[key];
+    }
+    let hasExtra = hasExtraFields(data, CHUNK_FIELDS);
     for (const item of data.choices) {
-      const sourceIndex = item?.index;
-      const index = JSON.isRawJSON(sourceIndex) ? Number(sourceIndex.rawJSON) : sourceIndex;
-      if (!Number.isSafeInteger(index) || index < 0) continue;
-      const { delta, finish_reason } = item;
-      const choice = choices.get(index) ?? { index, message: { content: '' } };
-      if (typeof delta?.role === 'string') choice.message.role = delta.role;
-      if (typeof delta?.content === 'string') choice.message.content += delta.content;
-      if (typeof delta?.reasoning_content === 'string') {
-        choice.message.reasoning_content = (choice.message.reasoning_content ?? '') + delta.reasoning_content;
+      const index = readIndex(item?.index);
+      if (index === undefined) {
+        hasExtra = true;
+        continue;
+      }
+      const { delta, finish_reason, logprobs } = item;
+      if (!choices.has(index)) choices.set(index, { choice: { index, message: { content: '' } }, tools: new Map() });
+      const { choice, tools } = choices.get(index);
+      const { message } = choice;
+      if (typeof delta?.role === 'string') message.role = delta.role;
+      for (const key of MESSAGE_TEXT_FIELDS) {
+        if (typeof delta?.[key] === 'string') message[key] = (message[key] ?? '') + delta[key];
+        else if (delta?.[key] != null) hasExtra = true;
+      }
+      if (delta?.function_call != null) {
+        message.function_call = mergeFunction(message.function_call, delta.function_call);
+        hasExtra ||= hasExtraFields(delta.function_call, FUNCTION_FIELDS);
+      }
+      if (Array.isArray(delta?.tool_calls)) {
+        for (const tool of delta.tool_calls) {
+          const toolIndex = readIndex(tool?.index);
+          if (toolIndex === undefined) {
+            hasExtra = true;
+            continue;
+          }
+          if (!tools.has(toolIndex)) tools.set(toolIndex, {});
+          const call = tools.get(toolIndex);
+          if (tool.id != null) call.id = tool.id;
+          if (tool.type != null) call.type = tool.type;
+          if (tool.function != null) call.function = mergeFunction(call.function, tool.function);
+          hasExtra ||= hasExtraFields(tool, ['index', 'id', 'type', 'function']) ||
+            hasExtraFields(tool.function, FUNCTION_FIELDS);
+        }
+      } else if (delta?.tool_calls != null) {
+        hasExtra = true;
+      }
+      if (logprobs != null) {
+        choice.logprobs ??= {};
+        for (const key of LOGPROB_FIELDS) {
+          const tokens = logprobs[key];
+          if (Array.isArray(tokens)) {
+            choice.logprobs[key] ??= [];
+            for (const token of tokens) choice.logprobs[key].push(token);
+          } else if (tokens != null) {
+            hasExtra = true;
+          } else if (Object.hasOwn(logprobs, key) && !Object.hasOwn(choice.logprobs, key)) {
+            choice.logprobs[key] = tokens;
+          }
+        }
+        hasExtra ||= hasExtraFields(logprobs, LOGPROB_FIELDS);
       }
       if (finish_reason != null) choice.finish_reason = finish_reason;
-      choices.set(index, choice);
+      hasExtra ||= hasExtraFields(item, ['index', 'delta', 'finish_reason', 'logprobs']) ||
+        hasExtraFields(delta, DELTA_FIELDS);
     }
+    if (hasExtra) extraEvents.push(entry);
   }
-  return { id, model, choices: [...choices.values()], usage };
+  response.choices = [...choices.keys()].sort((a, b) => a - b).map(index => {
+    const { choice, tools } = choices.get(index);
+    if (tools.size) choice.message.tool_calls = [...tools.keys()].sort((a, b) => a - b).map(key => tools.get(key));
+    return choice;
+  });
+  if (extraEvents.length) response.events = extraEvents;
+  return response;
 }
 
 function parseSse(text, path, transportComplete) {
@@ -94,12 +177,22 @@ function parseSse(text, path, transportComplete) {
     if (field === 'event') event = value;
     if (field === 'id' && !value.includes('\0')) id = value;
   }
-  const isChat = path.endsWith('/chat/completions');
-  const complete = Boolean(transportComplete && data.length === 0 &&
-    (!isChat || events.at(-1)?.data === '[DONE]'));
-  const chat = isChat ? summarizeChat(events) : {};
   const partialEvent = data.length ? { partial_event: { event, id, data: data.join('\n') } } : {};
-  return { format: 'sse', complete, ...chat, events, ...partialEvent };
+  const complete = transportComplete && data.length === 0;
+  const done = events.at(-1)?.data === '[DONE]';
+  if (path.endsWith('/chat/completions')) {
+    return { format: 'sse', complete: complete && done, ...summarizeChat(events), ...partialEvent };
+  }
+  if (path.endsWith('/responses')) {
+    const lastEvent = events.at(done ? -2 : -1);
+    const finalResponse = lastEvent?.data?.response;
+    if (complete && (lastEvent?.data?.type ?? lastEvent?.event) === 'response.completed' &&
+        Array.isArray(finalResponse?.output)) {
+      return { format: 'sse', complete: true, response: finalResponse };
+    }
+    return { format: 'sse', complete: false, events, ...partialEvent };
+  }
+  return { format: 'sse', complete, events, ...partialEvent };
 }
 
 async function describeBody(path, direction, meta) {
@@ -113,7 +206,7 @@ async function describeBody(path, direction, meta) {
     const text = await readText(path, meta[`${direction}_content_encoding`]);
     if (text === null) return unavailable('unsupported_content_encoding');
     if (contentType === 'text/event-stream') {
-      const value = parseSse(text, meta.path ?? '', complete);
+      const value = parseSse(text, direction === 'response' ? meta.path ?? '' : '', complete);
       return { available: value.complete, value };
     }
     if (isJson || !contentType) {

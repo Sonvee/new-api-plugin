@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.7.6',
+  version: '0.7.7',
   author: { name: 'Sonvee' },
   description: {
     en: 'Configure file archiving for New API requests',

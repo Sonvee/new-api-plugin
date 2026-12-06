@@ -28,7 +28,7 @@ node data-archive/archive-proxy/proxy.mjs
 | `request.body` | 客户端提交的原始正文。代理逐块保存并转发给 New API。如果 New API 在上传结束前提前结束请求，可能只保存已收到的部分。 |
 | `response.body` | 代理向客户端转发的响应正文。普通 JSON 和 SSE 都按原始字节写入，并保留 gzip 等内容编码。 |
 | `request.json` | 易读的请求正文。JSON 按层级缩进，纯文本封装为 JSON。 |
-| `response.json` | 易读的响应正文。SSE 按事件展开，Chat Completions 还会按 `choices` 合并输出文本和推理文本。 |
+| `response.json` | 易读的响应正文。Chat Completions 按 `choices` 合并正文、推理文本和工具调用。Responses API 提供 `response.completed` 时保存其中的最终响应。其他 SSE 格式和无法合并的 Chat Completions 事件仍按事件保存。 |
 | `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。查到的使用日志字段合并到顶层。 |
 
 `request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。附加字段在有值时保存，有效的 `0` 和 `false` 原样保存。
@@ -41,7 +41,7 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 ## 安装插件与配置归档
 
-1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.7.6`。归档代理使用 `archive-proxy/` 中的运行文件。
+1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.7.7`。归档代理使用 `archive-proxy/` 中的运行文件。
 2. 在「请求处理」添加并启用「数据归档」实例。
 3. 在「归档字段」中每行填写一个使用日志的原字段名，或留空合并整条日志的字段。代理的采集元数据始终保留。
 4. 归档使用日志、保存处理后数据或按结果筛选归档时，需要配置归档回调。首次配置时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
@@ -57,7 +57,7 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 三种类型均保存 `meta.json`。回调异步执行，归档代理在回调匹配后移除本次采集但不符合筛选条件的归档。未收到匹配回调时，代理沿用「全部」并保留原始正文。未通过鉴权的请求可能没有回调，高负载时 New API 也可能丢弃报告。
 
-选择「仅处理后数据」时，归档代理先生成可读 JSON，再清理可替代的原始文件。正文超过解压后的 8 MiB、无法转换或仅收到部分内容时，保留对应原文。`raw_fallback` 字段可列出这些原始文件。对于 Chat Completions SSE，缺少 `[DONE]` 的响应也保留原文。
+选择「仅处理后数据」时，归档代理先生成可读 JSON，再清理可替代的原始文件。正文超过解压后的 8 MiB、无法转换或仅收到部分内容时，保留对应原文。`raw_fallback` 字段可列出这些原始文件。Chat Completions 缺少 `[DONE]` 或 Responses API 缺少可用的 `response.completed` 最终响应时，也保留原始响应。
 
 通过归档入口发送符合筛选条件的请求后，用响应头 `X-Archive-Request-Id` 找到本次归档，并检查 `meta.json` 的筛选结果。
 
