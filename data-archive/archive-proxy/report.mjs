@@ -14,18 +14,6 @@ function digest(value) {
   return createHash('sha256').update(value).digest();
 }
 
-function shortText(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : null;
-}
-
-function nonNegativeNumber(value) {
-  return Number.isFinite(value) && value >= 0 ? value : null;
-}
-
-function positiveId(value) {
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
 function parseReport(payload) {
   const report = JSON.parse(payload) ?? {};
   const { request_id, archive_mode, archive_filter = 'all', metadata_fields } = report;
@@ -38,28 +26,7 @@ function parseReport(payload) {
     request_id,
     metadataFields: metadata_fields == null ? null : new Set(metadata_fields),
     requestFailed: report.request_failed === true,
-    metadata: {
-      archive_mode,
-      archive_filter,
-      user_id: positiveId(report.user_id),
-      username: shortText(report.username),
-      token_id: positiveId(report.token_id),
-      token_name: shortText(report.token_name),
-      model_name: shortText(report.model_name),
-      upstream_model: shortText(report.upstream_model),
-      group: shortText(report.group),
-      channel: positiveId(report.channel),
-      channel_type: nonNegativeNumber(report.channel_type),
-      channel_attempt: nonNegativeNumber(report.channel_attempt),
-      is_stream: typeof report.is_stream === 'boolean' ? report.is_stream : null,
-      prompt_tokens: nonNegativeNumber(report.prompt_tokens),
-      completion_tokens: nonNegativeNumber(report.completion_tokens),
-      quota: nonNegativeNumber(report.quota),
-      cost_usd: nonNegativeNumber(report.cost_usd),
-      new_api_started_at_ms: nonNegativeNumber(report.new_api_started_at_ms),
-      duration_ms: nonNegativeNumber(report.duration_ms),
-      first_response_ms: nonNegativeNumber(report.first_response_ms),
-    },
+    settings: { archive_mode, archive_filter },
   };
 }
 

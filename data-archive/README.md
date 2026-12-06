@@ -4,7 +4,7 @@ translations:
 ---
 # Data Archive
 
-The New API plugin shows selected parameters in **Usage Logs → Request Processing**. Its companion proxy archives client requests and gateway responses to files, including streaming SSE. A callback can add user, channel, and usage details to each archive.
+The archive proxy saves client requests and gateway responses, including streaming SSE, and can include the matching New API usage log row. The plugin sends the archive settings to the proxy through a callback.
 
 ## Run the file archive
 
@@ -27,15 +27,7 @@ Each capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The `X-Arc
 - `response.json` includes the response body in a readable format. SSE is listed by event. Chat Completions also combines text and reasoning fragments for each choice.
 - `meta.json` records the path without its query string, content types and encodings, status, timestamps, and completion flags. The flags describe HTTP capture. A directory without `meta.json` may be in progress or left over from an interrupted process.
 
-When a callback arrives, `meta.json` also includes the following fields.
-
-| Details | Fields |
-| --- | --- |
-| Caller and token | `user_id`, `username`, `token_id`, `token_name` |
-| Model and last channel attempt | `model_name`, `upstream_model`, `group`, `channel` (ID), `channel_type`, `channel_attempt` (zero-based) |
-| Streaming and usage | `is_stream`, `prompt_tokens`, `completion_tokens` |
-| Charged quota and cost | `quota`, `cost_usd` |
-| Gateway timing in milliseconds | `new_api_started_at_ms`, `duration_ms`, `first_response_ms` |
+The matching usage log row is saved under `usage_log` in `meta.json` when log lookup is configured and finds a match.
 
 Use `new_api_request_id` to find the matching `request_id` in New API usage logs. The archive UUID is stored separately as `request_id`. Optional fields are saved when they have values, including `0` and `false`.
 
@@ -44,9 +36,9 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.7.1`. Update the runtime files in `archive-proxy/` and restart the proxy as part of the same upgrade.
-2. Add and enable a Data Archive instance under **Request Processing**. Place it before ingress plugins that rewrite the request to see client-supplied parameter values.
-3. Enter one exact field name per line under **Summary and archive fields**, or leave it blank to keep all valid fields. After upgrading, review and save existing instances.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.7.3`. Run the companion proxy from `archive-proxy/`.
+2. Add and enable a Data Archive instance under **Request Processing**.
+3. Enter one original field name per line under **Archive fields**, or leave it blank to keep all available fields. Existing instances retain their saved field lists.
 4. Set up callbacks to save readable data or filter archives by field or request result. For a new callback setup, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
 5. Leave **Archive callback URL** blank to use `http://archive-proxy:3100/_archive/report`. The default assumes that New API shares a Docker network with a service named `archive-proxy` and that its outbound policy permits the address. Enter a reachable `/_archive/report` URL to override it.
 6. Select an **Archive format**. Configure one callback-enabled instance per archived request.
@@ -66,33 +58,17 @@ Send a test request that matches the filter through the proxy and use `X-Archive
 
 To create readable files in an existing archive with raw bodies, run `node data-archive/archive-proxy/readable.mjs` with the path to the request's archive directory. For later regeneration, retain `archive_mode`, `path`, `request_content_type`, `response_content_type`, `request_content_encoding`, `response_content_encoding`, `request_complete`, and `response_complete` in `meta.json`.
 
-## Summary and archive fields
+## Archive fields
 
-Enter one field name per line. Unknown names, blank lines, and duplicates are skipped. The summary under **Usage Logs → Request Processing** shows recognized fields with values in the order entered. A blank selection shows all available summary fields in the default order.
-
-- Basic fields include `model` and `stream`.
-- Generation parameters include `temperature`, `top_p`, `top_k`, `max_tokens`, `max_completion_tokens`, `max_output_tokens`, `thinking_budget`, `reasoning_effort`, `thinking`, `response_format`, `parallel_tool_calls`, `frequency_penalty`, `presence_penalty`, `seed`, and `n`.
-- Count fields include `messages`, `input_items`, `contents`, and `tools`. Each shows the number of items in the corresponding array. `input_items` counts the request's `input` array.
-
-The summary is limited to 200 characters and indicates how many fields were omitted when it runs out of space. When a list is configured and none of its fields has a valid value, the summary is omitted.
-
-After a matching callback, the same list filters `meta.json` and fields inside `usage_log` by exact key. A blank list keeps all valid captured fields, including identity fields and `ip` and `content` from the usage log. The proxy preserves valid `0` and `false` values.
-
-The summary uses `model` and `stream`. The archive uses `model_name` and `is_stream`. Enter `model` and `model_name` on separate lines to include the model in both places.
+After a matching callback, the field list filters `meta.json` and the fields inside `usage_log` by exact key. A blank list keeps all available capture metadata and the full usage log row. To save the model name and streaming flag from the usage log, enter `model_name` and `is_stream` on separate lines.
 
 ## Include the matching New API usage log
 
 Set `ARCHIVE_LOG_ACCESS_TOKEN` on the `archive-proxy` service to a New API administrator personal access token with the `log:read` permission. After completing response forwarding, the proxy looks up the gateway's request ID using `GET /api/log/` at `NEW_API_URL`. This setting works independently of the plugin callback.
 
-The `usage_log` object in `meta.json` preserves up to 19 log API fields using their original names and values.
+The `usage_log` object uses the row returned by the log API, preserving its keys, values, and types. Fields such as `use_time`, `channel_name`, and `other` retain their returned values, including empty strings.
 
-- `id`, `user_id`, `created_at`, `type`, `content`, `username`, `token_name`
-- `model_name`, `quota`, `prompt_tokens`, `completion_tokens`, `use_time`, `is_stream`
-- `channel`, `channel_name`, `token_id`, `group`, `ip`, `request_id`
-
-Selecting `usage_log` keeps all its valid fields. Selecting individual log field names keeps those fields inside the `usage_log` object.
-
-The archive also shows `channel_name` next to `channel` at the top level of `meta.json` when the usage log matches that channel ID.
+Selecting `usage_log` keeps the entire row. Selecting individual log field names keeps those fields inside `usage_log` when a matching row is available.
 
 `usage_log.request_id` comes from the New API log. The log's `created_at` and `use_time` are in seconds. When several records match, consumption records take precedence over error records. Lookup errors are logged with the archive UUID.
 

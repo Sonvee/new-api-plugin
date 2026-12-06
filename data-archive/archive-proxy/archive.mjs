@@ -30,8 +30,6 @@ export async function createArchive(root, request, path) {
     meta: {
       request_id: id,
       new_api_request_id: null,
-      channel: null,
-      channel_name: null,
       archive_mode: 'raw',
       archive_filter: 'all',
       started_at: startedAt,
@@ -105,10 +103,12 @@ async function writeMetadata(archive) {
     hasMetadataValue(value) && (selected == null || selected.has(name))));
 
   if (archive.usageLog) {
-    const includeWholeLog = selected == null || selected.has('usage_log');
-    const logFields = Object.entries(archive.usageLog).filter(([name, value]) =>
-      hasMetadataValue(value) && (includeWholeLog || selected.has(name)));
-    if (logFields.length > 0) metadata.usage_log = Object.fromEntries(logFields);
+    if (selected == null || selected.has('usage_log')) {
+      metadata.usage_log = archive.usageLog;
+    } else {
+      const logFields = Object.entries(archive.usageLog).filter(([name]) => selected.has(name));
+      if (logFields.length > 0) metadata.usage_log = Object.fromEntries(logFields);
+    }
   }
 
   const temporaryPath = join(archive.directory, `meta.${randomUUID()}.tmp`);
@@ -128,7 +128,7 @@ async function writeMetadata(archive) {
 export function updateArchive(archive) {
   archive.metadataWrite = (archive.metadataWrite ?? Promise.resolve()).catch(() => {}).then(async () => {
     if (archive.discarded) return;
-    if (archive.report) Object.assign(archive.meta, archive.report.metadata);
+    if (archive.report) Object.assign(archive.meta, archive.report.settings);
 
     const { archive_filter: filter, response_status: status, request_complete, response_complete } = archive.meta;
     const successful = request_complete && response_complete &&
@@ -141,11 +141,6 @@ export function updateArchive(archive) {
       return;
     }
 
-    if (archive.usageLog) {
-      const { channel, channel_name } = archive.usageLog;
-      archive.meta.channel ??= channel;
-      archive.meta.channel_name = channel !== null && channel === archive.meta.channel ? channel_name : null;
-    }
     if (archive.meta.archive_mode !== 'raw' && !archive.readable) {
       try {
         archive.readable = await writeReadableBodies(archive.directory, archive.meta);

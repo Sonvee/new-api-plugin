@@ -1,19 +1,19 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.7.1"
+version: "0.7.3"
 locale: en
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [0.7.1]
+## [0.7.3]
 
 ### Changed
 
-- **Summary and archive fields** matches exact keys in the request summary and throughout `meta.json`. A blank selection keeps all valid fields, including captured identity information.
+- The **Archive fields** setting filters `meta.json`. Existing instances retain their saved field lists.
 
-### Migration
+### Removed
 
-- Update the plugin and archive proxy together. Check existing lists for exact names such as `model_name` and `is_stream` for archive metadata.
+- Removed the request parameter summary from **Usage Logs → Request Processing**.

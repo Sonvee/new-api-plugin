@@ -1,10 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-const LOG_FIELDS = [
-  'id', 'user_id', 'created_at', 'type', 'content', 'username', 'token_name', 'model_name',
-  'quota', 'prompt_tokens', 'completion_tokens', 'use_time', 'is_stream', 'channel',
-  'channel_name', 'token_id', 'group', 'ip', 'request_id',
-];
 const CONSUME_LOG = 2;
 const ERROR_LOG = 5;
 
@@ -33,13 +28,7 @@ async function queryUsageLog(url, token, requestId) {
   const logs = items ?? [];
   const match = logs.find(log => log?.request_id === requestId && log.type === CONSUME_LOG) ??
     logs.find(log => log?.request_id === requestId && log.type === ERROR_LOG);
-  if (!match) return null;
-
-  return Object.fromEntries(LOG_FIELDS.map(field => {
-    const value = match[field];
-    const scalar = ['string', 'boolean', 'number'].includes(typeof value) || JSON.isRawJSON(value);
-    return [field, scalar ? value : null];
-  }));
+  return match ?? null;
 }
 
 /**
@@ -47,7 +36,7 @@ async function queryUsageLog(url, token, requestId) {
  * @param {URL} upstream 已校验的 New API 地址。令牌只发送到这个地址，不跟随重定向。
  * @param {string} token 具有日志读取权限的管理员访问令牌。
  * @param {string} requestId 取自 New API 响应头的请求 ID。
- * @returns {Promise<Record<string, unknown> | null>} New API 返回的日志字段，或暂未找到日志。
+ * @returns {Promise<Record<string, unknown> | null>} New API 返回的原始日志行，或暂未找到日志。
  */
 export async function findUsageLog(upstream, token, requestId) {
   const url = new URL('/api/log/', upstream);
