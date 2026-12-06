@@ -2,7 +2,7 @@
 translations:
   zh-CN: README.zh-CN.md
 ---
-# Request Parameter Archive
+# Data Archive
 
 The New API plugin shows selected parameters in **Usage Logs → Request Processing**. Its companion proxy archives client requests and gateway responses to files, including streaming SSE. A callback can add user, channel, and usage details to each archive.
 
@@ -12,7 +12,7 @@ From the repository root, use Node.js 24 and set the New API origin and a privat
 
 ```sh
 NEW_API_URL=http://127.0.0.1:3000 ARCHIVE_DIR=/var/lib/new-api-captures \
-  node meta-info/archive-proxy/proxy.mjs
+  node data-archive/archive-proxy/proxy.mjs
 ```
 
 Point the API client at `http://127.0.0.1:3100` and keep its existing API key and endpoint. If the client expects a base URL ending in `/v1`, use `http://127.0.0.1:3100/v1`. `LISTEN_HOST` and `LISTEN_PORT` configure the bind address. For remote clients, put the proxy behind your HTTPS ingress.
@@ -44,8 +44,8 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.4.2`. When updating an existing proxy, copy `proxy.mjs`, `archive.mjs`, `readable.mjs`, `report.mjs`, and `usage-log.mjs` together.
-2. Add and enable a Request Parameter Archive instance under **Request Processing**. Place it before ingress plugins that rewrite the request to see client-supplied parameter values.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.4.3`. When updating an existing proxy, copy `proxy.mjs`, `archive.mjs`, `readable.mjs`, `report.mjs`, and `usage-log.mjs` together.
+2. Add and enable a Data Archive instance under **Request Processing**. Place it before ingress plugins that rewrite the request to see client-supplied parameter values.
 3. In the instance settings, choose whether to include **Model and streaming**, **Generation parameters**, and **Message and tool counts**. All three are enabled by default. Turning all three off suppresses the summary.
 4. To save readable data or add metadata through callbacks, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
 5. Leave **Archive callback URL** blank to use `http://archive-proxy:3100/_archive/report`. The default assumes that New API shares a Docker network with a service named `archive-proxy` and that its outbound policy permits the address. Enter a reachable `/_archive/report` URL to override it.
@@ -61,7 +61,7 @@ All three formats include `meta.json`. A missing or unmatched callback leaves th
 
 Send a test request through the proxy and use `X-Archive-Request-Id` to find the archive. Check `archive_mode` and `user_id` in `meta.json`. With generation parameters enabled, setting `temperature` to `0.4` on a supported model adds `temperature=0.4` to **Request Processing** in the usage log. The notice is limited to 200 characters.
 
-To create readable files in an existing archive with raw bodies, run `node meta-info/archive-proxy/readable.mjs` with the path to the request's archive directory.
+To create readable files in an existing archive with raw bodies, run `node data-archive/archive-proxy/readable.mjs` with the path to the request's archive directory.
 
 ## Include the matching New API usage log
 

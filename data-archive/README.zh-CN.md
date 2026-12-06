@@ -1,7 +1,7 @@
 ---
 locale: zh-CN
 ---
-# 请求参数归档
+# 数据归档
 
 归档代理把客户端提交的 HTTP 正文和 New API 返回的 HTTP 正文写到文件。`plugin.js` 在「使用日志 → 请求处理」中显示常用参数摘要，并通过归档回调为请求文件补充用户、渠道和用量信息。归档无需数据库。
 
@@ -12,7 +12,7 @@ locale: zh-CN
 ```powershell
 $env:NEW_API_URL = 'http://127.0.0.1:3000'
 $env:ARCHIVE_DIR = 'D:\NewAPI\captures'
-node meta-info/archive-proxy/proxy.mjs
+node data-archive/archive-proxy/proxy.mjs
 ```
 
 把客户端的网关地址改为 `http://127.0.0.1:3100`。如果 SDK 的 Base URL 包含 `/v1`，则填 `http://127.0.0.1:3100/v1`。继续使用原来的 New API 密钥和模型。代理默认监听本机，可用 `LISTEN_HOST` 和 `LISTEN_PORT` 调整。远程接入时，由现有 HTTPS 入口转发到代理。
@@ -47,8 +47,8 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 ## 安装插件与配置归档
 
-1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.4.2`。更新已有的归档代理时，同步替换 `archive-proxy/` 下的 `proxy.mjs`、`archive.mjs`、`readable.mjs`、`report.mjs`、`usage-log.mjs`。
-2. 在「请求处理」添加并启用「请求参数归档」实例。需要查看调用方原始参数时，将实例排在会改写入口请求体的插件前面。
+1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.4.3`。更新已有的归档代理时，同步替换 `archive-proxy/` 下的 `proxy.mjs`、`archive.mjs`、`readable.mjs`、`report.mjs`、`usage-log.mjs`。
+2. 在「请求处理」添加并启用「数据归档」实例。需要查看调用方原始参数时，将实例排在会改写入口请求体的插件前面。
 3. 在实例设置中选择要显示的内容，包括「模型与流式状态」「生成参数」「消息与工具数量」。三项默认开启，全部关闭时不生成参数摘要。
 4. 需要保存处理后数据或通过回调补充元数据时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
 5. 「归档回调地址」留空时使用 `http://archive-proxy:3100/_archive/report`。默认地址适用于 New API 和 `archive-proxy` 共用 Docker 网络且 New API 的出站访问策略允许该地址的部署。其他部署可填写 New API 能访问的 `/_archive/report` 地址。
@@ -83,7 +83,7 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 将单次请求的目录路径传给 `readable.mjs`。命令依据归档里现有的正文和 `meta.json` 生成 `request.json` 和 `response.json`。
 
 ```powershell
-node meta-info/archive-proxy/readable.mjs 'D:\NewAPI\captures\2026-12-04\<请求 ID>'
+node data-archive/archive-proxy/readable.mjs 'D:\NewAPI\captures\2026-12-04\<请求 ID>'
 ```
 
 ## 本地验证
@@ -91,7 +91,7 @@ node meta-info/archive-proxy/readable.mjs 'D:\NewAPI\captures\2026-12-04\<请求
 在仓库根目录运行。
 
 ```powershell
-node --test meta-info/archive-proxy/proxy.test.mjs
-new-api plugin lint meta-info/plugin.js
-new-api plugin test meta-info/plugin.js --fixture meta-info/fixture.json
+node --test data-archive/archive-proxy/proxy.test.mjs
+new-api plugin lint data-archive/plugin.js
+new-api plugin test data-archive/plugin.js --fixture data-archive/fixture.json
 ```

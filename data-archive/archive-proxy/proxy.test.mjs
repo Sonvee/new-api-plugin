@@ -26,7 +26,7 @@ async function listen(server, t) {
 }
 
 async function setup(t, handler, proxyOptions = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'meta-info-proxy-'));
+  const root = await mkdtemp(join(tmpdir(), 'data-archive-proxy-'));
   const upstreamUrl = await listen(createServer(handler), t);
   const url = await listen(createArchiveProxy({
     upstreamUrl, archiveDir: root, reportSecret: REPORT_SECRET, ...proxyOptions,

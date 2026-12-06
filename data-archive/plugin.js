@@ -1,9 +1,9 @@
 /** New API 根据这些元信息识别并加载插件。 */
 export const meta = {
   apiVersion: 1,
-  key: 'meta-info',
-  name: { en: 'Request Parameter Archive', zh: '请求参数归档' },
-  version: '0.4.2',
+  key: 'data-archive',
+  name: { en: 'Data Archive', zh: '数据归档' },
+  version: '0.4.3',
   author: { name: 'Sonvee' },
   description: {
     en: 'Show request parameters in usage logs and send usage details to the archive proxy',
