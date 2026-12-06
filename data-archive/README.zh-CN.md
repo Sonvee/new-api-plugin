@@ -17,7 +17,7 @@ node data-archive/archive-proxy/proxy.mjs
 
 把客户端的网关地址改为 `http://127.0.0.1:3100`。如果 SDK 的 Base URL 包含 `/v1`，则填 `http://127.0.0.1:3100/v1`。继续使用原来的 New API 密钥和模型。代理默认监听本机，可用 `LISTEN_HOST` 和 `LISTEN_PORT` 调整。远程接入时，由现有 HTTPS 入口转发到代理。
 
-默认归档路径前缀为 `/v1/`、`/v1beta/`、`/v1alpha/`、`/gemini/v1/`、`/gemini/v1beta/` 的 POST 请求。可以通过 `ARCHIVE_PATH_PREFIXES` 替换为逗号分隔的前缀列表。其他 HTTP 请求直接转发。直接访问 New API 的调用不会进入归档。
+默认归档路径前缀为 `/v1/`、`/v1beta/`、`/v1alpha/`、`/gemini/v1/`、`/gemini/v1beta/`、`/pg/` 的 POST 请求，包括 Playground 的 `/pg/chat/completions`。`ARCHIVE_PATH_PREFIXES` 会用逗号分隔的自定义列表替换默认前缀。若已配置该变量，请在列表中加入 `/pg/` 以归档 Playground 请求。其他 HTTP 请求直接转发。直接访问 New API 的调用不会进入归档。
 
 ## 查看归档
 
@@ -41,7 +41,7 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 ## 安装插件与配置归档
 
-1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.7.5`。归档代理使用 `archive-proxy/` 中的运行文件。
+1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.7.6`。归档代理使用 `archive-proxy/` 中的运行文件。
 2. 在「请求处理」添加并启用「数据归档」实例。
 3. 在「归档字段」中每行填写一个使用日志的原字段名，或留空合并整条日志的字段。代理的采集元数据始终保留。
 4. 归档使用日志、保存处理后数据或按结果筛选归档时，需要配置归档回调。首次配置时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。

@@ -10,7 +10,7 @@ import { createReportReceiver, REPORT_PATH } from './report.mjs';
 import { findUsageLog } from './usage-log.mjs';
 
 const ARCHIVE_ID_HEADER = 'x-archive-request-id';
-const DEFAULT_PREFIXES = ['/v1/', '/v1beta/', '/v1alpha/', '/gemini/v1/', '/gemini/v1beta/'];
+const DEFAULT_PREFIXES = ['/v1/', '/v1beta/', '/v1alpha/', '/gemini/v1/', '/gemini/v1beta/', '/pg/'];
 const HOP_HEADERS = [
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade',

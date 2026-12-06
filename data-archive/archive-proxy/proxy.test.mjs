@@ -127,7 +127,7 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
   assert.doesNotMatch(JSON.stringify(meta), /test-query|test-auth|test-cookie|client-supplied-id/);
 });
 
-test('forwards SSE immediately and applies archive settings from the callback', { timeout: 8000 }, async (t) => {
+test('archives Playground SSE, forwards it immediately, and applies callback settings', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-sse-id';
   const first = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"第一段🙂"}}]}\r\n\r\n');
   const last = Buffer.from('data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"第二段"},"finish_reason":"stop"}]}\r\n\r\ndata: [DONE]\r\n\r\n');
@@ -141,7 +141,7 @@ test('forwards SSE immediately and applies archive settings from the callback', 
     res.end(last);
   });
 
-  const response = await post(`${url}/v1/chat/completions`, '{"stream":true}', { 'content-type': 'application/json' });
+  const response = await post(`${url}/pg/chat/completions`, '{"stream":true}', { 'content-type': 'application/json' });
   const chunks = response[Symbol.asyncIterator]();
   assert.deepEqual((await chunks.next()).value, first);
   const path = await archivePath(root, response);
@@ -174,6 +174,7 @@ test('forwards SSE immediately and applies archive settings from the callback', 
   assert.equal(meta.archive_mode, 'both');
   assert.equal(meta.archive_filter, 'success');
   assert.equal(meta.new_api_request_id, requestId);
+  assert.equal(meta.path, '/pg/chat/completions');
   for (const key of ['usage_log', 'user_id', 'model_name', 'channel', 'prompt_tokens', 'duration_ms']) {
     assert.equal(Object.hasOwn(meta, key), false);
   }

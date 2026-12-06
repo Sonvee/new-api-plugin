@@ -17,7 +17,7 @@ NEW_API_URL=http://127.0.0.1:3000 ARCHIVE_DIR=/var/lib/new-api-captures \
 
 Point the API client at `http://127.0.0.1:3100` and keep its existing API key and endpoint. If the client expects a base URL ending in `/v1`, use `http://127.0.0.1:3100/v1`. `LISTEN_HOST` and `LISTEN_PORT` configure the bind address. For remote clients, put the proxy behind your HTTPS ingress.
 
-The proxy archives POST requests under `/v1/`, `/v1beta/`, `/v1alpha/`, `/gemini/v1/`, and `/gemini/v1beta/` by default. Set `ARCHIVE_PATH_PREFIXES` to a comma-separated list to replace that selection. Other HTTP requests are forwarded without an archive. Requests sent directly to New API bypass the archive.
+The proxy archives POST requests under `/v1/`, `/v1beta/`, `/v1alpha/`, `/gemini/v1/`, `/gemini/v1beta/`, and `/pg/` by default, including the Playground's `/pg/chat/completions`. `ARCHIVE_PATH_PREFIXES` replaces the default with a comma-separated list. If you set it, include `/pg/` to capture Playground requests. Other HTTP requests are forwarded without an archive. Requests sent directly to New API bypass the archive.
 
 Each capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The `X-Archive-Request-Id` response header identifies the directory.
 
@@ -38,7 +38,7 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.7.5`. Run the companion proxy from `archive-proxy/`.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.7.6`. Run the companion proxy from `archive-proxy/`.
 2. Add and enable a Data Archive instance under **Request Processing**.
 3. Enter one usage log field name per line under **Archive fields**, or leave it blank to include all fields from the matching log. The proxy always keeps its capture metadata.
 4. Set up callbacks to include usage logs, save readable data, or filter archives by request result. For a new callback setup, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
