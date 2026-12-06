@@ -8,6 +8,7 @@ const REPORT_BYTES = 8 * 1024;
 const MATCH_WINDOW_MS = 5 * 60 * 1000;
 const MAX_PENDING = 4096;
 const MODES = ['raw', 'processed', 'both'];
+const FILTERS = ['all', 'success', 'failure'];
 
 function digest(value) {
   return createHash('sha256').update(value).digest();
@@ -27,18 +28,24 @@ function positiveId(value) {
 
 function parseReport(payload) {
   const report = JSON.parse(payload) ?? {};
-  const { request_id, archive_mode } = report;
+  const { request_id, archive_mode, archive_filter = 'all' } = report;
   if (typeof request_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(request_id) ||
-      !MODES.includes(archive_mode)) return null;
+      !MODES.includes(archive_mode) || !FILTERS.includes(archive_filter)) return null;
 
+  const includeUserInfo = report.include_user_info === true;
   return {
     request_id,
+    includeUserInfo,
+    requestFailed: report.request_failed === true,
     metadata: {
       archive_mode,
-      user_id: positiveId(report.user_id),
-      username: shortText(report.username),
-      token_id: positiveId(report.token_id),
-      token_name: shortText(report.token_name),
+      archive_filter,
+      ...(includeUserInfo && {
+        user_id: positiveId(report.user_id),
+        username: shortText(report.username),
+        token_id: positiveId(report.token_id),
+        token_name: shortText(report.token_name),
+      }),
       model_name: shortText(report.model_name),
       upstream_model: shortText(report.upstream_model),
       group: shortText(report.group),

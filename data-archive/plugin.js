@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.4.3',
+  version: '0.6.0',
   author: { name: 'Sonvee' },
   description: {
     en: 'Show request parameters in usage logs and send usage details to the archive proxy',
@@ -13,28 +13,16 @@ export const meta = {
   configSchema: {
     type: 'object',
     properties: {
-      showModelAndStream: {
-        type: 'boolean',
-        title: { en: 'Model and streaming', zh: '模型与流式状态' },
-        default: true,
-      },
-      showGenerationParameters: {
-        type: 'boolean',
-        title: { en: 'Generation parameters', zh: '生成参数' },
+      summaryFields: {
+        type: 'string',
+        title: { en: 'Request summary fields', zh: '请求摘要字段' },
         description: {
-          en: 'Includes sampling, token limits, reasoning options, and output format',
-          zh: '包括采样、Token 上限、推理选项和输出格式',
+          en: 'Enter one summary field name per line, such as model, stream, or temperature. Leave blank to include all recognized fields with valid values',
+          zh: '每行填写一个摘要字段名，例如 model、stream 或 temperature。留空时展示所有已识别且有有效值的字段',
         },
-        default: true,
-      },
-      showMessageAndToolCounts: {
-        type: 'boolean',
-        title: { en: 'Message and tool counts', zh: '消息与工具数量' },
-        description: {
-          en: 'Counts messages, input items, and tools in the request',
-          zh: '统计请求中的消息、输入项和工具数量',
-        },
-        default: true,
+        format: 'textarea',
+        default: '',
+        examples: ['model\nstream\ntemperature'],
       },
       archiveMode: {
         type: 'string',
@@ -51,12 +39,36 @@ export const meta = {
         ],
         default: 'raw',
       },
+      archiveUserInfo: {
+        type: 'boolean',
+        title: { en: 'User information', zh: '用户信息' },
+        description: {
+          en: 'Include user and token IDs and names in archive metadata when the archive callback is matched',
+          zh: '归档回调匹配后，将用户和令牌的 ID 与名称写入归档元数据',
+        },
+        default: false,
+      },
+      archiveFilter: {
+        type: 'string',
+        title: { en: 'Archive result filter', zh: '归档数据筛选' },
+        description: {
+          en: 'A complete HTTP 2xx exchange without a reported New API error counts as success. Requests without a matching callback keep their raw archives',
+          zh: 'HTTP 请求与响应完整、状态为 2xx 且 New API 未报告错误时算成功。没有匹配回调的请求保留原始归档',
+        },
+        enum: ['all', 'success', 'failure'],
+        enumTitles: [
+          { en: 'All', zh: '全部' },
+          { en: 'Successful only', zh: '仅成功' },
+          { en: 'Failed only', zh: '仅失败' },
+        ],
+        default: 'all',
+      },
       archiveReportUrl: {
         type: 'string',
         title: { en: 'Archive callback URL', zh: '归档回调地址' },
         description: {
-          en: 'Receives the archive format and usage details from New API. Leave blank to use the default address on the shared Docker network',
-          zh: '接收 New API 发来的归档类型和调用信息。与归档代理共用 Docker 网络时可留空，使用默认地址',
+          en: 'Receives archive settings and usage details from New API. Leave blank to use the default address on the shared Docker network',
+          zh: '接收 New API 发来的归档设置和调用信息。与归档代理共用 Docker 网络时可留空，使用默认地址',
         },
         format: 'url',
         default: 'http://archive-proxy:3100/_archive/report',
@@ -65,8 +77,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive callback secret', zh: '归档回调密钥' },
         description: {
-          en: 'Authenticates archive callbacks and is required for readable data. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
-          zh: '用于验证归档回调，保存处理后数据时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
+          en: 'Required for readable data, user information, and result filtering. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
+          zh: '保存处理后数据、用户信息或按结果筛选时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
         },
         format: 'password',
       },
@@ -95,81 +107,71 @@ function formatNotice(parts) {
 
 /**
  * 记录客户端请求中的常用参数。说明会出现在调用者的使用日志中。
- * @param {{ model?: string, config?: { showModelAndStream?: boolean, showGenerationParameters?: boolean, showMessageAndToolCounts?: boolean } }} ctx New API 的请求上下文与实例配置。
+ * @param {{ model?: string, config?: { summaryFields?: string } }} ctx 请求上下文。字段列表按行填写，留空时使用默认字段顺序。
  * @param {{ body?: Record<string, unknown> | null }} req 当前阶段的请求视图。
- * @returns {{ action: 'continue', notice?: string, findings?: { rule: string, category: string, count: number }[] }} 放行请求。启用至少一组参数时返回摘要与参数项数。
+ * @returns {{ action: 'continue', notice?: string, findings?: { rule: string, category: string, count: number }[] }} 放行请求。指定的字段都没有有效值时省略摘要。
  */
 export function ingress(ctx, req) {
-  const {
-    showModelAndStream = true,
-    showGenerationParameters = true,
-    showMessageAndToolCounts = true,
-  } = ctx.config ?? {};
-  if (!showModelAndStream && !showGenerationParameters && !showMessageAndToolCounts) {
-    return { action: 'continue' };
-  }
-
+  const selected = new Set((ctx.config?.summaryFields ?? '').split('\n').map(name => name.trim()).filter(Boolean));
   const body = req.body ?? {};
+  const fields = new Map();
+  for (const model of [body.model, ctx.model]) {
+    if (typeof model !== 'string' || model.length > 128 || model.trim() === '') continue;
+    const label = SIMPLE_MODEL_NAME.test(model) ? model : JSON.stringify(model);
+    if (label.length > NOTICE_LIMIT - 'model='.length) continue;
+    fields.set('model', label);
+    break;
+  }
+  if (typeof body.stream === 'boolean') fields.set('stream', body.stream);
+
+  const generation = body.generationConfig ?? body.generation_config;
+  const tuning = {
+    temperature: body.temperature ?? generation?.temperature,
+    top_p: body.top_p ?? generation?.topP ?? generation?.top_p,
+    top_k: body.top_k ?? generation?.topK ?? generation?.top_k,
+    max_tokens: body.max_tokens,
+    max_completion_tokens: body.max_completion_tokens,
+    max_output_tokens: body.max_output_tokens ?? generation?.maxOutputTokens ?? generation?.max_output_tokens,
+    thinking_budget: body.thinking?.budget_tokens,
+  };
+  for (const [name, value] of Object.entries(tuning)) {
+    if (Number.isFinite(value)) fields.set(name, value);
+  }
+
+  const effort = body.reasoning_effort ?? body.reasoning?.effort;
+  const thinkingType = body.thinking?.type;
+  const outputFormat = body.response_format?.type ?? body.text?.format?.type;
+  if (EFFORTS.includes(effort)) fields.set('reasoning_effort', effort);
+  if (THINKING_TYPES.includes(thinkingType)) fields.set('thinking', thinkingType);
+  if (OUTPUT_FORMATS.includes(outputFormat)) fields.set('response_format', outputFormat);
+  if (typeof body.parallel_tool_calls === 'boolean') fields.set('parallel_tool_calls', body.parallel_tool_calls);
+
+  const counts = {
+    messages: body.messages,
+    input_items: body.input,
+    contents: body.contents,
+    tools: body.tools,
+  };
+  for (const [name, value] of Object.entries(counts)) {
+    if (Array.isArray(value)) fields.set(name, value.length);
+  }
+
+  const sampling = {
+    frequency_penalty: body.frequency_penalty,
+    presence_penalty: body.presence_penalty,
+    seed: body.seed,
+    n: body.n,
+  };
+  for (const [name, value] of Object.entries(sampling)) {
+    if (Number.isFinite(value)) fields.set(name, value);
+  }
+
+  const names = selected.size > 0 ? selected : fields.keys();
   const parts = [];
-  if (showModelAndStream) {
-    const model = body.model ?? ctx.model;
-    if (typeof model === 'string' && model.length > 0 && model.length <= 128) {
-      const label = SIMPLE_MODEL_NAME.test(model) ? model : JSON.stringify(model);
-      if (label.length <= NOTICE_LIMIT - 'model='.length) parts.push(`model=${label}`);
-    }
-    if (typeof body.stream === 'boolean') parts.push(`stream=${body.stream}`);
+  for (const name of names) {
+    if (fields.has(name)) parts.push(`${name}=${fields.get(name)}`);
   }
-
-  if (showGenerationParameters) {
-    const generation = body.generationConfig ?? body.generation_config;
-    const tuning = {
-      temperature: body.temperature ?? generation?.temperature,
-      top_p: body.top_p ?? generation?.topP ?? generation?.top_p,
-      top_k: body.top_k ?? generation?.topK ?? generation?.top_k,
-      max_tokens: body.max_tokens,
-      max_completion_tokens: body.max_completion_tokens,
-      max_output_tokens: body.max_output_tokens ?? generation?.maxOutputTokens ?? generation?.max_output_tokens,
-      thinking_budget: body.thinking?.budget_tokens,
-    };
-
-    for (const [key, value] of Object.entries(tuning)) {
-      if (Number.isFinite(value)) parts.push(`${key}=${value}`);
-    }
-
-    const effort = body.reasoning_effort ?? body.reasoning?.effort;
-    const thinkingType = body.thinking?.type;
-    const outputFormat = body.response_format?.type ?? body.text?.format?.type;
-    if (EFFORTS.includes(effort)) parts.push(`reasoning_effort=${effort}`);
-    if (THINKING_TYPES.includes(thinkingType)) parts.push(`thinking=${thinkingType}`);
-    if (OUTPUT_FORMATS.includes(outputFormat)) parts.push(`response_format=${outputFormat}`);
-    if (typeof body.parallel_tool_calls === 'boolean') parts.push(`parallel_tool_calls=${body.parallel_tool_calls}`);
-  }
-
-  if (showMessageAndToolCounts) {
-    const counts = {
-      messages: body.messages,
-      input_items: body.input,
-      contents: body.contents,
-      tools: body.tools,
-    };
-
-    for (const [key, value] of Object.entries(counts)) {
-      if (Array.isArray(value)) parts.push(`${key}=${value.length}`);
-    }
-  }
-
-  if (showGenerationParameters) {
-    const sampling = {
-      frequency_penalty: body.frequency_penalty,
-      presence_penalty: body.presence_penalty,
-      seed: body.seed,
-      n: body.n,
-    };
-
-    for (const [key, value] of Object.entries(sampling)) {
-      if (Number.isFinite(value)) parts.push(`${key}=${value}`);
-    }
-  }
+  if (selected.size > 0 && parts.length === 0) return { action: 'continue' };
 
   return {
     action: 'continue',
@@ -180,14 +182,17 @@ export function ingress(ctx, req) {
 }
 
 /**
- * 将归档类型及排查调用所需的字段上报给归档代理。
- * @param {{ config?: { archiveMode?: string, archiveReportUrl?: string, archiveReportSecret?: string }, model?: string, upstreamModel?: string, group?: string, channel?: { id: number, type: number }, attempt?: number }} ctx 实例配置及最后一次渠道尝试的上下文。
- * @param {{ requestId: string, user?: { id: number, username: string }, token?: { id: number, name: string }, startedAt: number, durationMs: number, firstResponseMs?: number, response?: { stream: boolean }, usage?: { promptTokens: number, completionTokens: number }, cost: { quota: number, usd: number } }} record New API 的请求结束报告。
+ * 将归档策略及排查调用所需的字段上报给归档代理。用户字段仅在显式开启时发送。
+ * @param {{ config?: { archiveMode?: string, archiveUserInfo?: boolean, archiveFilter?: 'all' | 'success' | 'failure', archiveReportUrl?: string, archiveReportSecret?: string }, model?: string, upstreamModel?: string, group?: string, channel?: { id: number, type: number }, attempt?: number }} ctx 实例配置及最后一次渠道尝试的上下文。
+ * @param {{ requestId: string, user?: { id: number, username: string }, token?: { id: number, name: string }, startedAt: number, durationMs: number, firstResponseMs?: number, response?: { stream: boolean }, error?: { status: number }, usage?: { promptTokens: number, completionTokens: number }, cost: { quota: number, usd: number } }} record New API 的请求结束报告。
  */
 export function report(ctx, record) {
-  const { archiveMode = 'raw', archiveReportUrl, archiveReportSecret } = ctx.config ?? {};
+  const {
+    archiveMode = 'raw', archiveUserInfo = false, archiveFilter = 'all', archiveReportUrl, archiveReportSecret,
+  } = ctx.config ?? {};
   if (!archiveReportSecret || !record.requestId) return;
 
+  const includeUserInfo = archiveUserInfo === true;
   const response = utils.fetch({
     url: archiveReportUrl?.trim() || meta.configSchema.properties.archiveReportUrl.default,
     method: 'POST',
@@ -195,10 +200,15 @@ export function report(ctx, record) {
     body: JSON.stringify({
       request_id: record.requestId,
       archive_mode: archiveMode,
-      user_id: record.user?.id ?? null,
-      username: record.user?.username ?? null,
-      token_id: record.token?.id ?? null,
-      token_name: record.token?.name ?? null,
+      archive_filter: archiveFilter,
+      include_user_info: includeUserInfo,
+      request_failed: Boolean(record.error),
+      ...(includeUserInfo && {
+        user_id: record.user?.id ?? null,
+        username: record.user?.username ?? null,
+        token_id: record.token?.id ?? null,
+        token_name: record.token?.name ?? null,
+      }),
       model_name: ctx.model ?? null,
       upstream_model: ctx.upstreamModel ?? null,
       group: ctx.group ?? null,

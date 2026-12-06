@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { writeReadableBodies } from './readable.mjs';
@@ -26,13 +26,10 @@ export async function createArchive(root, request, path) {
     meta: {
       request_id: id,
       new_api_request_id: null,
-      user_id: null,
-      username: null,
-      token_id: null,
-      token_name: null,
       channel: null,
       channel_name: null,
       archive_mode: 'raw',
+      archive_filter: 'all',
       started_at: startedAt,
       method: request.method,
       path,
@@ -108,15 +105,36 @@ async function writeMetadata(archive) {
 }
 
 /**
- * 按顺序保存初始元数据及随后到达的 New API 报告。
+ * 串行应用归档筛选、报告和用量日志，避免晚到的更新覆盖筛选结果。
  * @param {Awaited<ReturnType<typeof createArchive>>} archive 已完成正文采集的归档。
- * @returns {Promise<void>} 元数据已原子发布。
+ * @returns {Promise<void>} 元数据已原子发布，或本次归档已被筛除。
  */
 export function updateArchive(archive) {
   archive.metadataWrite = (archive.metadataWrite ?? Promise.resolve()).catch(() => {}).then(async () => {
+    if (archive.discarded) return;
     if (archive.report) Object.assign(archive.meta, archive.report.metadata);
-    if (archive.meta.usage_log) {
-      const { channel, channel_name } = archive.meta.usage_log;
+
+    const { archive_filter: filter, response_status: status, request_complete, response_complete } = archive.meta;
+    const successful = request_complete && response_complete &&
+      status >= 200 && status < 300 && !archive.report?.requestFailed;
+    const outcome = successful ? 'success' : 'failure';
+    if (filter !== 'all' && filter !== outcome) {
+      // 目录来自 createArchive 生成的本次请求 UUID，不使用回调中的路径或 ID。
+      await rm(archive.directory, { recursive: true, force: true });
+      archive.discarded = true;
+      return;
+    }
+
+    if (archive.usageLog) {
+      const usageLog = { ...archive.usageLog };
+      if (!archive.report?.includeUserInfo) {
+        // 日志的自由文本也可能含有调用者信息。
+        for (const field of ['user_id', 'username', 'token_id', 'token_name', 'ip', 'content']) {
+          delete usageLog[field];
+        }
+      }
+      archive.meta.usage_log = usageLog;
+      const { channel, channel_name } = usageLog;
       archive.meta.channel ??= channel;
       archive.meta.channel_name = channel !== null && channel === archive.meta.channel ? channel_name : null;
     }

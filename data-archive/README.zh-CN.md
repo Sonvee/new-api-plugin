@@ -33,7 +33,7 @@ node data-archive/archive-proxy/proxy.mjs
 
 | 排查信息 | `meta.json` 字段 |
 | --- | --- |
-| 调用者及令牌 | `user_id`、`username`、`token_id`、`token_name` |
+| 调用者及令牌（开启「用户信息」时） | `user_id`、`username`、`token_id`、`token_name` |
 | 模型及最后一次渠道尝试 | `model_name`、`upstream_model`、`group`、`channel`（渠道 ID）、`channel_type`、`channel_attempt`（从 `0` 开始） |
 | 流式状态及用量 | `is_stream`、`prompt_tokens`、`completion_tokens` |
 | 扣减额度及费用 | `quota`、`cost_usd` |
@@ -47,12 +47,14 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 ## 安装插件与配置归档
 
-1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.4.3`。更新已有的归档代理时，同步替换 `archive-proxy/` 下的 `proxy.mjs`、`archive.mjs`、`readable.mjs`、`report.mjs`、`usage-log.mjs`。
+1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.6.0`。如果服务器上的归档代理早于 `0.5.0`，将 `archive-proxy/` 中的运行文件同步到服务器并重启 `archive-proxy`。
 2. 在「请求处理」添加并启用「数据归档」实例。需要查看调用方原始参数时，将实例排在会改写入口请求体的插件前面。
-3. 在实例设置中选择要显示的内容，包括「模型与流式状态」「生成参数」「消息与工具数量」。三项默认开启，全部关闭时不生成参数摘要。
-4. 需要保存处理后数据或通过回调补充元数据时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
+3. 在「请求摘要字段」中每行填写一个字段名，或留空以展示所有已识别且有效的字段。升级后，打开并保存已有实例以清理旧的摘要开关。
+4. 保存处理后数据、归档用户信息或按结果筛选时，需要配置归档回调。首次配置时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
 5. 「归档回调地址」留空时使用 `http://archive-proxy:3100/_archive/report`。默认地址适用于 New API 和 `archive-proxy` 共用 Docker 网络且 New API 的出站访问策略允许该地址的部署。其他部署可填写 New API 能访问的 `/_archive/report` 地址。
 6. 在「归档类型」下拉菜单中选择新请求的正文格式。建议每条请求只匹配一个填有回调密钥的实例。
+7. 「用户信息」默认关闭。开启后，代理会将 New API 提供的用户 ID、用户名、令牌 ID 和令牌名称写入 `meta.json`。
+8. 在「归档数据筛选」中选择「全部」（默认）、「仅成功」或「仅失败」。HTTP 请求与响应完整、状态为 2xx 且 New API 未报告错误时算成功，其余算失败。
 
 | 归档类型 | 正文文件 |
 | --- | --- |
@@ -60,19 +62,33 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 | 仅处理后数据 | `request.json`、`response.json` |
 | 原始和处理后数据 | 同时保存 `.body` 和 `.json` 文件 |
 
-三种类型均保存 `meta.json`。未配置或未收到匹配的回调时，代理仅保存原始正文。回调异步执行，高负载时 New API 可能丢弃报告。选择「仅处理后数据」时，归档代理先生成可读 JSON，再清理可替代的原始文件。正文超过解压后的 8 MiB、无法转换或仅收到部分内容时，保留对应原文，并在 `raw_fallback` 中列出。对于 Chat Completions SSE，缺少 `[DONE]` 的响应也保留原文。
+三种类型均保存 `meta.json`。回调异步执行，归档代理在回调匹配后移除本次采集但不符合筛选条件的归档。未收到匹配回调时，代理沿用「全部」并保留原始正文。未通过鉴权的请求可能没有回调，高负载时 New API 也可能丢弃报告。
 
-通过归档入口发一次测试请求后，用响应头 `X-Archive-Request-Id` 找到本次归档，并检查 `meta.json` 的 `archive_mode` 和 `user_id`。开启「生成参数」时，测试请求中的 `temperature: 0.4` 还会在使用日志显示为 `temperature=0.4`。摘要最多 200 字。
+选择「仅处理后数据」时，归档代理先生成可读 JSON，再清理可替代的原始文件。正文超过解压后的 8 MiB、无法转换或仅收到部分内容时，保留对应原文，并在 `raw_fallback` 中列出。对于 Chat Completions SSE，缺少 `[DONE]` 的响应也保留原文。
+
+通过归档入口发送符合筛选条件的请求后，用响应头 `X-Archive-Request-Id` 找到本次归档，并检查 `meta.json` 的 `archive_mode` 和 `archive_filter`。开启「用户信息」时可检查 `user_id`。
+
+## 请求摘要字段
+
+「请求摘要字段」控制「使用日志 → 请求处理」里的摘要。填写时按以下名称精确匹配，每行一个。摘要按填写顺序展示有有效值的字段，自动跳过未识别的名称、空行和重复项。留空时使用默认顺序，展示所有已识别且有效的字段。
+
+- 基础字段包括 `model`、`stream`。
+- 生成参数包括 `temperature`、`top_p`、`top_k`、`max_tokens`、`max_completion_tokens`、`max_output_tokens`、`thinking_budget`、`reasoning_effort`、`thinking`、`response_format`、`parallel_tool_calls`、`frequency_penalty`、`presence_penalty`、`seed`、`n`。
+- 数量字段包括 `messages`、`input_items`、`contents`、`tools`，仅展示对应数组的项数。`input_items` 对应请求中的 `input` 数组。
+
+摘要最多 200 字符。超出长度时，末尾会标明省略的字段数。填写了字段名但本次请求没有匹配到有效值时，省略本次摘要。
 
 ## 保存对应的 New API 使用日志
 
 在 `archive-proxy` 服务中设置 `ARCHIVE_LOG_ACCESS_TOKEN`，填写具有 `log:read` 权限的 New API 管理员个人访问令牌。归档代理会在完成正文转发后，使用网关响应头返回的请求 ID，从 `NEW_API_URL` 上的 `GET /api/log/` 查询日志。启用此功能只需为归档代理配置令牌，插件回调可单独配置。
 
-`meta.json` 的 `usage_log` 保留日志接口返回的 19 个字段，使用原字段名和原值。
+`meta.json` 的 `usage_log` 最多保留日志接口返回的 19 个字段，使用原字段名和原值。
 
 - `id`、`user_id`、`created_at`、`type`、`content`、`username`、`token_name`
 - `model_name`、`quota`、`prompt_tokens`、`completion_tokens`、`use_time`、`is_stream`
 - `channel`、`channel_name`、`token_id`、`group`、`ip`、`request_id`
+
+关闭「用户信息」或缺少匹配的回调时，`usage_log` 省略 `user_id`、`username`、`token_id`、`token_name`、`ip` 和可能含有身份信息的 `content`。这个开关仅控制归档元数据。请求和响应正文按「归档类型」保存。
 
 使用日志与归档的渠道 ID 一致时，`meta.json` 顶层的 `channel` 旁也会显示 `channel_name`。
 

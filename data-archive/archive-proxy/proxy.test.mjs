@@ -76,7 +76,7 @@ async function postReport(t, url, archiveMode, ctx, record, secret = REPORT_SECR
   try {
     sendPluginReport({
       ...ctx,
-      config: { archiveMode, archiveReportUrl: `${url}/_archive/report`, archiveReportSecret: secret },
+      config: { ...ctx.config, archiveMode, archiveReportUrl: `${url}/_archive/report`, archiveReportSecret: secret },
     }, record);
   } finally {
     delete globalThis.utils;
@@ -118,7 +118,10 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
   assert.equal(meta.request_complete, true);
   assert.equal(meta.response_complete, true);
   assert.equal(meta.archive_mode, 'raw');
+  assert.equal(meta.archive_filter, 'all');
   assert.equal(pluginMeta.configSchema.properties.archiveMode.default, 'raw');
+  assert.equal(pluginMeta.configSchema.properties.archiveFilter.default, 'all');
+  assert.equal(pluginMeta.configSchema.properties.archiveUserInfo.default, false);
   assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.body', 'response.body']);
   assert.doesNotMatch(JSON.stringify(meta), /test-query|test-auth|test-cookie|client-supplied-id/);
 });
@@ -142,7 +145,10 @@ test('forwards SSE immediately and keeps both archives with New API usage metada
   assert.deepEqual((await chunks.next()).value, first);
   const path = await archivePath(root, response);
   assert.deepEqual(await readFile(join(path, 'response.body')), first);
-  const ctx = { model: 'chat', upstreamModel: 'actual-chat', group: 'Team', channel: { id: 7, type: 1 }, attempt: 0 };
+  const ctx = {
+    model: 'chat', upstreamModel: 'actual-chat', group: 'Team', channel: { id: 7, type: 1 }, attempt: 0,
+    config: { archiveUserInfo: true, archiveFilter: 'success' },
+  };
   const record = {
     requestId,
     user: { id: 23, username: 'caller' },
@@ -165,6 +171,7 @@ test('forwards SSE immediately and keeps both archives with New API usage metada
   const meta = await readMeta(path);
   assert.equal(meta.response_complete, true);
   assert.equal(meta.archive_mode, 'both');
+  assert.equal(meta.archive_filter, 'success');
   assert.equal(meta.new_api_request_id, requestId);
   assert.equal(meta.user_id, 23);
   assert.equal(meta.username, 'caller');
@@ -209,7 +216,8 @@ test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, 
   const meta = await readMeta(path);
   assert.equal(meta.request_complete, true);
   assert.equal(meta.response_complete, false);
-  assert.equal((await postReport(t, url, 'processed', {}, { requestId })).status, 204);
+  const ctx = { config: { archiveFilter: 'failure' } };
+  assert.equal((await postReport(t, url, 'processed', ctx, { requestId })).status, 204);
   assert.deepEqual((await readMeta(path)).raw_fallback, ['response.body']);
   const readable = JSON.parse(await readFile(join(path, 'response.json'), 'utf8'));
   assert.equal(readable.complete, false);
@@ -231,7 +239,10 @@ test('keeps only readable JSON after a late report in processed mode', { timeout
   await readBody(response);
   const path = await archivePath(root, response);
   assert.equal((await readMeta(path)).archive_mode, 'raw');
-  const record = { requestId, response: { stream: false }, cost: { quota: 0, usd: 0 } };
+  const record = {
+    requestId, response: { stream: false }, cost: { quota: 0, usd: 0 },
+    user: { id: 23, username: 'caller' }, token: { id: 41, name: 'automation' },
+  };
   assert.equal((await postReport(t, url, 'processed', {}, record)).status, 204);
   assert.equal((await postReport(t, url, 'both', {}, record)).status, 204);
   assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.json', 'response.json']);
@@ -243,6 +254,26 @@ test('keeps only readable JSON after a late report in processed mode', { timeout
   assert.equal(meta.prompt_tokens, null);
   assert.equal(meta.quota, 0);
   assert.deepEqual(meta.raw_fallback, []);
+  for (const field of ['user_id', 'username', 'token_id', 'token_name']) {
+    assert.equal(Object.hasOwn(meta, field), false);
+  }
+});
+
+test('discards an existing capture on a late report and does not restore it on a duplicate', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-late-filter-id';
+  const { url, root } = await setup(t, async (req, res) => {
+    await readBody(req);
+    res.writeHead(200, { 'x-oneapi-request-id': requestId }).end('complete');
+  });
+  const response = await post(`${url}/v1/chat/completions`, '{}');
+  assert.equal((await readBody(response)).toString(), 'complete');
+  const path = await archivePath(root, response);
+  assert.equal((await readMeta(path)).archive_filter, 'all');
+
+  const ctx = { config: { archiveFilter: 'success' } };
+  assert.equal((await postReport(t, url, 'raw', ctx, { requestId, error: { status: 502 } })).status, 204);
+  assert.equal((await postReport(t, url, 'both', {}, { requestId })).status, 204);
+  await assert.rejects(readdir(path), { code: 'ENOENT' });
 });
 
 test('forwards paths outside the archive selection without writing files', { timeout: 8000 }, async (t) => {
@@ -255,7 +286,7 @@ test('forwards paths outside the archive selection without writing files', { tim
   assert.deepEqual(await readdir(root), []);
 });
 
-test('archives the matching usage log with its exact 19 fields after the response', { timeout: 8000 }, async (t) => {
+test('only includes caller details in the matching usage log after an opt-in report', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-log-id';
   const logAccessToken = 'test-log-access-token';
   const row = {
@@ -300,17 +331,20 @@ test('archives the matching usage log with its exact 19 fields after the respons
   assert.equal(lookups, 2);
   assert.equal(meta.channel, row.channel);
   assert.equal(meta.channel_name, row.channel_name);
-  const metadataText = await readFile(join(path, 'meta.json'), 'utf8');
-  const exact = JSON.parse(metadataText, (key, value, context) => key === 'id' ? context.source : value);
-  assert.deepEqual(exact.usage_log, row);
+  for (const field of ['user_id', 'username', 'token_id', 'token_name', 'ip', 'content']) {
+    assert.equal(Object.hasOwn(meta.usage_log, field), false);
+  }
   assert.notEqual(meta.request_id, meta.usage_log.request_id);
   assert.equal(meta.new_api_request_id, meta.usage_log.request_id);
-  assert.doesNotMatch(metadataText, /test-log-access-token|excluded-field|other-request/);
 
   const otherChannel = { id: 126, type: 1 };
-  assert.equal((await postReport(t, url, 'raw', { channel: otherChannel }, { requestId, cost: {} })).status, 204);
+  const ctx = { channel: otherChannel, config: { archiveUserInfo: true } };
+  assert.equal((await postReport(t, url, 'raw', ctx, { requestId, cost: {} })).status, 204);
   const reported = await readMeta(path);
   assert.equal(reported.channel, otherChannel.id);
   assert.equal(reported.channel_name, null);
-  assert.equal(reported.usage_log.channel_name, row.channel_name);
+  const metadataText = await readFile(join(path, 'meta.json'), 'utf8');
+  const exact = JSON.parse(metadataText, (key, value, context) => key === 'id' ? context.source : value);
+  assert.deepEqual(exact.usage_log, row);
+  assert.doesNotMatch(metadataText, /test-log-access-token|excluded-field|other-request/);
 });

@@ -1,17 +1,17 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.4.3"
+version: "0.6.0"
 locale: zh-CN
 ---
 # Changelog
 
-## [0.4.3]
+## [0.6.0]
 
 ### Changed
 
-- 插件更名为「数据归档」，插件键改为 `data-archive`。
+- 在「请求摘要字段」中每行填写一个字段名即可筛选摘要。留空时展示所有已识别且有有效值的字段。此设置替代原有的两个摘要开关。
 
 ### Migration
 
-- 如果此前使用 `meta-info`，请为 `data-archive` 重新创建「请求处理」实例并停用旧实例。
+- 重新打开并保存已有「数据归档」实例，清理旧的摘要开关。需要限制摘要范围时，填写「请求摘要字段」。

@@ -157,10 +157,10 @@
       }
     },
     {
-      "name": "hide generation parameters and counts while keeping model and streaming",
+      "name": "summarize only selected fields in input order and ignore blank or duplicate lines",
       "hook": "ingress",
       "args": [
-        { "config": { "showGenerationParameters": false, "showMessageAndToolCounts": false } },
+        { "config": { "summaryFields": " messages \r\n\r\nstream\r\nunknown\r\nstream\r\nmax_tokens" } },
         {
           "body": {
             "model": "demo",
@@ -176,40 +176,34 @@
       ],
       "expected": {
         "action": "continue",
-        "notice": "model=demo, stream=false",
+        "notice": "messages=1, stream=false",
         "findings": [{ "rule": "parameter-summary", "category": "request_parameters", "count": 2 }]
       }
     },
     {
-      "name": "hide model and stream while retaining fields from the enabled groups",
+      "name": "treat a blank selection as all fields and keep the gateway model fallback",
       "hook": "ingress",
       "args": [
-        { "model": "fallback", "config": { "showModelAndStream": false } },
-        { "body": { "stream": true, "temperature": 0, "messages": [{}], "frequency_penalty": 0.5 } }
+        { "model": "fallback", "config": { "summaryFields": " \r\n\t" } },
+        { "body": { "model": "  ", "stream": "true", "temperature": 0, "messages": [{}], "frequency_penalty": 0.5 } }
       ],
       "expected": {
         "action": "continue",
-        "notice": "temperature=0, messages=1, frequency_penalty=0.5",
-        "findings": [{ "rule": "parameter-summary", "category": "request_parameters", "count": 3 }]
+        "notice": "model=fallback, temperature=0, messages=1, frequency_penalty=0.5",
+        "findings": [{ "rule": "parameter-summary", "category": "request_parameters", "count": 4 }]
       }
     },
     {
-      "name": "skip the summary when all three switches are off",
+      "name": "skip the summary when no specified field has a valid value",
       "hook": "ingress",
       "args": [
-        {
-          "config": {
-            "showModelAndStream": false,
-            "showGenerationParameters": false,
-            "showMessageAndToolCounts": false
-          }
-        },
-        { "body": { "model": "demo", "temperature": 0.4, "messages": [{}] } }
+        { "config": { "summaryFields": "stream\nunknown" } },
+        { "body": { "model": "demo", "stream": "false", "temperature": 0.4, "messages": [{}] } }
       ],
       "expected": { "action": "continue" }
     },
     {
-      "name": "keep a log entry when no selected parameters are present",
+      "name": "keep a default log entry when no supported fields are present",
       "hook": "ingress",
       "args": [
         {},

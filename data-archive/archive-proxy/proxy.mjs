@@ -171,11 +171,11 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
         } catch (error) {
           console.error('Archive metadata failed', archive.meta.request_id, error.code ?? error.name);
         }
-        if (lookupLog) {
+        if (lookupLog && !archive.discarded) {
           try {
             const log = await findUsageLog(upstream, logAccessToken, requestId);
             if (log) {
-              archive.meta.usage_log = log;
+              archive.usageLog = log;
               await updateArchive(archive);
             }
           } catch (error) {
