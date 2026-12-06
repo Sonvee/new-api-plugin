@@ -1,19 +1,19 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.6.0"
+version: "0.7.1"
 locale: en
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [0.6.0]
+## [0.7.1]
 
 ### Changed
 
-- Choose specific **Request summary fields** by entering one field name per line. A blank field keeps all recognized fields with valid values. This setting replaces the two summary switches.
+- **Summary and archive fields** matches exact keys in the request summary and throughout `meta.json`. A blank selection keeps all valid fields, including captured identity information.
 
 ### Migration
 
-- Reopen and save existing Data Archive instances to clear the previous summary switches. Fill in **Request summary fields** to keep a restricted summary.
+- Update the plugin and archive proxy together. Check existing lists for exact names such as `model_name` and `is_stream` for archive metadata.

@@ -6,6 +6,10 @@ import { writeReadableBodies } from './readable.mjs';
 
 const PRIVATE_FILE = { flag: 'wx', mode: 0o600 };
 
+function hasMetadataValue(value) {
+  return value != null && (typeof value !== 'string' || value.trim() !== '');
+}
+
 /**
  * 用 UTC 日期和服务端生成的 ID 建立归档目录。元数据只读取正文相关的请求头。
  * @param {string} root 归档根目录。
@@ -95,9 +99,21 @@ export async function finishArchive(archive) {
 }
 
 async function writeMetadata(archive) {
+  // 筛选只作用于落盘副本。晚到的报告和日志仍可使用完整的采集状态。
+  const selected = archive.report?.metadataFields;
+  const metadata = Object.fromEntries(Object.entries(archive.meta).filter(([name, value]) =>
+    hasMetadataValue(value) && (selected == null || selected.has(name))));
+
+  if (archive.usageLog) {
+    const includeWholeLog = selected == null || selected.has('usage_log');
+    const logFields = Object.entries(archive.usageLog).filter(([name, value]) =>
+      hasMetadataValue(value) && (includeWholeLog || selected.has(name)));
+    if (logFields.length > 0) metadata.usage_log = Object.fromEntries(logFields);
+  }
+
   const temporaryPath = join(archive.directory, `meta.${randomUUID()}.tmp`);
   try {
-    await writeFile(temporaryPath, `${JSON.stringify(archive.meta, null, 2)}\n`, PRIVATE_FILE);
+    await writeFile(temporaryPath, `${JSON.stringify(metadata, null, 2)}\n`, PRIVATE_FILE);
     await rename(temporaryPath, join(archive.directory, 'meta.json'));
   } finally {
     await unlink(temporaryPath).catch(() => {});
@@ -126,15 +142,7 @@ export function updateArchive(archive) {
     }
 
     if (archive.usageLog) {
-      const usageLog = { ...archive.usageLog };
-      if (!archive.report?.includeUserInfo) {
-        // 日志的自由文本也可能含有调用者信息。
-        for (const field of ['user_id', 'username', 'token_id', 'token_name', 'ip', 'content']) {
-          delete usageLog[field];
-        }
-      }
-      archive.meta.usage_log = usageLog;
-      const { channel, channel_name } = usageLog;
+      const { channel, channel_name } = archive.usageLog;
       archive.meta.channel ??= channel;
       archive.meta.channel_name = channel !== null && channel === archive.meta.channel ? channel_name : null;
     }

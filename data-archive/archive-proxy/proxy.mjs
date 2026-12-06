@@ -164,7 +164,6 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
       if (archive) {
         const requestId = archive.meta.new_api_request_id;
         const lookupLog = logAccessToken && requestId;
-        if (lookupLog) archive.meta.usage_log = null;
         try {
           reports.track(archive);
           await finishArchive(archive);

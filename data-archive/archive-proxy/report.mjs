@@ -28,24 +28,23 @@ function positiveId(value) {
 
 function parseReport(payload) {
   const report = JSON.parse(payload) ?? {};
-  const { request_id, archive_mode, archive_filter = 'all' } = report;
+  const { request_id, archive_mode, archive_filter = 'all', metadata_fields } = report;
   if (typeof request_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(request_id) ||
       !MODES.includes(archive_mode) || !FILTERS.includes(archive_filter)) return null;
+  if (metadata_fields != null && (!Array.isArray(metadata_fields) ||
+      !metadata_fields.every(field => typeof field === 'string'))) return null;
 
-  const includeUserInfo = report.include_user_info === true;
   return {
     request_id,
-    includeUserInfo,
+    metadataFields: metadata_fields == null ? null : new Set(metadata_fields),
     requestFailed: report.request_failed === true,
     metadata: {
       archive_mode,
       archive_filter,
-      ...(includeUserInfo && {
-        user_id: positiveId(report.user_id),
-        username: shortText(report.username),
-        token_id: positiveId(report.token_id),
-        token_name: shortText(report.token_name),
-      }),
+      user_id: positiveId(report.user_id),
+      username: shortText(report.username),
+      token_id: positiveId(report.token_id),
+      token_name: shortText(report.token_name),
       model_name: shortText(report.model_name),
       upstream_model: shortText(report.upstream_model),
       group: shortText(report.group),

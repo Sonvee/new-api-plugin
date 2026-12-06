@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.6.0',
+  version: '0.7.1',
   author: { name: 'Sonvee' },
   description: {
     en: 'Show request parameters in usage logs and send usage details to the archive proxy',
@@ -15,14 +15,14 @@ export const meta = {
     properties: {
       summaryFields: {
         type: 'string',
-        title: { en: 'Request summary fields', zh: '请求摘要字段' },
+        title: { en: 'Summary and archive fields', zh: '摘要与归档字段' },
         description: {
-          en: 'Enter one summary field name per line, such as model, stream, or temperature. Leave blank to include all recognized fields with valid values',
-          zh: '每行填写一个摘要字段名，例如 model、stream 或 temperature。留空时展示所有已识别且有有效值的字段',
+          en: 'Enter one exact field name per line to filter the request summary and meta.json. Archive filtering requires a callback. Leave blank to keep all available fields',
+          zh: '每行填写一个原字段名，精确筛选请求摘要和 meta.json。归档字段筛选需配置回调。留空时保留所有有效字段',
         },
         format: 'textarea',
         default: '',
-        examples: ['model\nstream\ntemperature'],
+        examples: ['model\nmodel_name\nis_stream\nuser_id'],
       },
       archiveMode: {
         type: 'string',
@@ -38,15 +38,6 @@ export const meta = {
           { en: 'Raw and readable data', zh: '原始和处理后数据' },
         ],
         default: 'raw',
-      },
-      archiveUserInfo: {
-        type: 'boolean',
-        title: { en: 'User information', zh: '用户信息' },
-        description: {
-          en: 'Include user and token IDs and names in archive metadata when the archive callback is matched',
-          zh: '归档回调匹配后，将用户和令牌的 ID 与名称写入归档元数据',
-        },
-        default: false,
       },
       archiveFilter: {
         type: 'string',
@@ -77,8 +68,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive callback secret', zh: '归档回调密钥' },
         description: {
-          en: 'Required for readable data, user information, and result filtering. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
-          zh: '保存处理后数据、用户信息或按结果筛选时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
+          en: 'Required for readable data and archive field or result filtering. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
+          zh: '保存处理后数据、按字段或按结果筛选归档时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
         },
         format: 'password',
       },
@@ -91,6 +82,18 @@ const SIMPLE_MODEL_NAME = /^[a-zA-Z0-9_.:/@+-]+$/;
 const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const THINKING_TYPES = ['enabled', 'disabled', 'adaptive'];
 const OUTPUT_FORMATS = ['text', 'json_object', 'json_schema'];
+// 代理采集和使用日志提供的字段用于限定回调名单的大小。
+const OTHER_ARCHIVE_FIELDS = [
+  'request_id', 'new_api_request_id', 'archive_mode', 'archive_filter', 'started_at', 'finished_at',
+  'method', 'path', 'request_content_type', 'request_content_encoding', 'request_complete',
+  'response_status', 'response_content_type', 'response_content_encoding', 'response_complete',
+  'error', 'readable_error', 'raw_fallback', 'channel_name', 'usage_log', 'id', 'created_at', 'type',
+  'content', 'use_time', 'ip',
+];
+
+function readSelectedFields(value) {
+  return new Set((value ?? '').split('\n').map(name => name.trim()).filter(Boolean));
+}
 
 /**
  * 在长度限制内保留完整的参数键值对，并注明省略项数。
@@ -112,7 +115,7 @@ function formatNotice(parts) {
  * @returns {{ action: 'continue', notice?: string, findings?: { rule: string, category: string, count: number }[] }} 放行请求。指定的字段都没有有效值时省略摘要。
  */
 export function ingress(ctx, req) {
-  const selected = new Set((ctx.config?.summaryFields ?? '').split('\n').map(name => name.trim()).filter(Boolean));
+  const selected = readSelectedFields(ctx.config?.summaryFields);
   const body = req.body ?? {};
   const fields = new Map();
   for (const model of [body.model, ctx.model]) {
@@ -182,17 +185,40 @@ export function ingress(ctx, req) {
 }
 
 /**
- * 将归档策略及排查调用所需的字段上报给归档代理。用户字段仅在显式开启时发送。
- * @param {{ config?: { archiveMode?: string, archiveUserInfo?: boolean, archiveFilter?: 'all' | 'success' | 'failure', archiveReportUrl?: string, archiveReportSecret?: string }, model?: string, upstreamModel?: string, group?: string, channel?: { id: number, type: number }, attempt?: number }} ctx 实例配置及最后一次渠道尝试的上下文。
+ * 将字段名单、归档策略及本次调用信息上报给代理。留空时上报所有可用的调用字段。
+ * @param {{ config?: { summaryFields?: string, archiveMode?: string, archiveFilter?: 'all' | 'success' | 'failure', archiveReportUrl?: string, archiveReportSecret?: string }, model?: string, upstreamModel?: string, group?: string, channel?: { id: number, type: number }, attempt?: number }} ctx 实例配置及最后一次渠道尝试的上下文。
  * @param {{ requestId: string, user?: { id: number, username: string }, token?: { id: number, name: string }, startedAt: number, durationMs: number, firstResponseMs?: number, response?: { stream: boolean }, error?: { status: number }, usage?: { promptTokens: number, completionTokens: number }, cost: { quota: number, usd: number } }} record New API 的请求结束报告。
  */
 export function report(ctx, record) {
   const {
-    archiveMode = 'raw', archiveUserInfo = false, archiveFilter = 'all', archiveReportUrl, archiveReportSecret,
+    summaryFields, archiveMode = 'raw', archiveFilter = 'all', archiveReportUrl, archiveReportSecret,
   } = ctx.config ?? {};
   if (!archiveReportSecret || !record.requestId) return;
 
-  const includeUserInfo = archiveUserInfo === true;
+  const selected = readSelectedFields(summaryFields);
+  const metadata = {
+    user_id: record.user?.id,
+    username: record.user?.username,
+    token_id: record.token?.id,
+    token_name: record.token?.name,
+    model_name: ctx.model ?? null,
+    upstream_model: ctx.upstreamModel ?? null,
+    group: ctx.group ?? null,
+    channel: ctx.channel?.id ?? null,
+    channel_type: ctx.channel?.type ?? null,
+    channel_attempt: ctx.attempt ?? null,
+    is_stream: record.response?.stream ?? null,
+    prompt_tokens: record.usage?.promptTokens ?? null,
+    completion_tokens: record.usage?.completionTokens ?? null,
+    quota: record.cost?.quota ?? null,
+    cost_usd: record.cost?.usd ?? null,
+    new_api_started_at_ms: record.startedAt ?? null,
+    duration_ms: record.durationMs ?? null,
+    first_response_ms: record.firstResponseMs ?? null,
+  };
+  // null 表示留空，空数组表示已填写字段但没有匹配的归档字段。
+  const metadataFields = selected.size === 0 ? null : [...selected]
+    .filter(name => Object.hasOwn(metadata, name) || OTHER_ARCHIVE_FIELDS.includes(name));
   const response = utils.fetch({
     url: archiveReportUrl?.trim() || meta.configSchema.properties.archiveReportUrl.default,
     method: 'POST',
@@ -201,28 +227,12 @@ export function report(ctx, record) {
       request_id: record.requestId,
       archive_mode: archiveMode,
       archive_filter: archiveFilter,
-      include_user_info: includeUserInfo,
+      metadata_fields: metadataFields,
       request_failed: Boolean(record.error),
-      ...(includeUserInfo && {
-        user_id: record.user?.id ?? null,
-        username: record.user?.username ?? null,
-        token_id: record.token?.id ?? null,
-        token_name: record.token?.name ?? null,
-      }),
-      model_name: ctx.model ?? null,
-      upstream_model: ctx.upstreamModel ?? null,
-      group: ctx.group ?? null,
-      channel: ctx.channel?.id ?? null,
-      channel_type: ctx.channel?.type ?? null,
-      channel_attempt: ctx.attempt ?? null,
-      is_stream: record.response?.stream ?? null,
-      prompt_tokens: record.usage?.promptTokens ?? null,
-      completion_tokens: record.usage?.completionTokens ?? null,
-      quota: record.cost?.quota ?? null,
-      cost_usd: record.cost?.usd ?? null,
-      new_api_started_at_ms: record.startedAt ?? null,
-      duration_ms: record.durationMs ?? null,
-      first_response_ms: record.firstResponseMs ?? null,
+      // 代理使用渠道 ID 核对迟到的渠道名称，字段名单仍决定最终写入内容。
+      ...(metadataFields === null ? metadata : Object.fromEntries(
+        Object.entries(metadata).filter(([name]) => selected.has(name) || name === 'channel'),
+      )),
     }),
   });
   if (response.status !== 204) throw new Error(`Archive callback returned HTTP ${response.status}`);

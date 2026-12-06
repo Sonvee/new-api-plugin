@@ -194,11 +194,11 @@
       }
     },
     {
-      "name": "skip the summary when no specified field has a valid value",
+      "name": "skip the summary when the exact field names do not match",
       "hook": "ingress",
       "args": [
-        { "config": { "summaryFields": "stream\nunknown" } },
-        { "body": { "model": "demo", "stream": "false", "temperature": 0.4, "messages": [{}] } }
+        { "config": { "summaryFields": "model_name\nis_stream\nunknown" } },
+        { "body": { "model": "demo", "stream": false, "temperature": 0.4, "messages": [{}] } }
       ],
       "expected": { "action": "continue" }
     },

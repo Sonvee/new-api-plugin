@@ -121,7 +121,8 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
   assert.equal(meta.archive_filter, 'all');
   assert.equal(pluginMeta.configSchema.properties.archiveMode.default, 'raw');
   assert.equal(pluginMeta.configSchema.properties.archiveFilter.default, 'all');
-  assert.equal(pluginMeta.configSchema.properties.archiveUserInfo.default, false);
+  assert.equal(pluginMeta.configSchema.properties.summaryFields.default, '');
+  assert.equal(Object.hasOwn(pluginMeta.configSchema.properties, 'archiveUserInfo'), false);
   assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.body', 'response.body']);
   assert.doesNotMatch(JSON.stringify(meta), /test-query|test-auth|test-cookie|client-supplied-id/);
 });
@@ -147,7 +148,7 @@ test('forwards SSE immediately and keeps both archives with New API usage metada
   assert.deepEqual(await readFile(join(path, 'response.body')), first);
   const ctx = {
     model: 'chat', upstreamModel: 'actual-chat', group: 'Team', channel: { id: 7, type: 1 }, attempt: 0,
-    config: { archiveUserInfo: true, archiveFilter: 'success' },
+    config: { archiveFilter: 'success' },
   };
   const record = {
     requestId,
@@ -216,9 +217,10 @@ test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, 
   const meta = await readMeta(path);
   assert.equal(meta.request_complete, true);
   assert.equal(meta.response_complete, false);
-  const ctx = { config: { archiveFilter: 'failure' } };
+  const ctx = { model: 'partial-model', config: { archiveFilter: 'failure', summaryFields: 'model\nraw_fallback' } };
   assert.equal((await postReport(t, url, 'processed', ctx, { requestId })).status, 204);
-  assert.deepEqual((await readMeta(path)).raw_fallback, ['response.body']);
+  const processed = await readMeta(path);
+  assert.deepEqual(processed, { raw_fallback: ['response.body'] });
   const readable = JSON.parse(await readFile(join(path, 'response.json'), 'utf8'));
   assert.equal(readable.complete, false);
   assert.equal(readable.partial_event.data, 'partial');
@@ -251,12 +253,9 @@ test('keeps only readable JSON after a late report in processed mode', { timeout
   const meta = await readMeta(path);
   assert.equal(meta.archive_mode, 'processed');
   assert.equal(meta.is_stream, false);
-  assert.equal(meta.prompt_tokens, null);
+  assert.equal(Object.hasOwn(meta, 'prompt_tokens'), false);
   assert.equal(meta.quota, 0);
   assert.deepEqual(meta.raw_fallback, []);
-  for (const field of ['user_id', 'username', 'token_id', 'token_name']) {
-    assert.equal(Object.hasOwn(meta, field), false);
-  }
 });
 
 test('discards an existing capture on a late report and does not restore it on a duplicate', { timeout: 8000 }, async (t) => {
@@ -286,7 +285,7 @@ test('forwards paths outside the archive selection without writing files', { tim
   assert.deepEqual(await readdir(root), []);
 });
 
-test('only includes caller details in the matching usage log after an opt-in report', { timeout: 8000 }, async (t) => {
+test('applies the selected fields to an already archived usage log', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-log-id';
   const logAccessToken = 'test-log-access-token';
   const row = {
@@ -294,7 +293,7 @@ test('only includes caller details in the matching usage log after an opt-in rep
     content: 'web_search called 2 times', username: 'test-user', token_name: 'test-token',
     model_name: 'test-model', quota: 9888, prompt_tokens: 67649, completion_tokens: 0,
     use_time: 35, is_stream: false, channel: 125, channel_name: '测试渠道 - Flux', token_id: 41,
-    group: 'Test group', ip: '', request_id: requestId,
+    group: 'Test group', ip: '203.0.113.6', request_id: requestId,
   };
   const query = Promise.withResolvers();
   const release = Promise.withResolvers();
@@ -324,7 +323,7 @@ test('only includes caller details in the matching usage log after an opt-in rep
   const observed = await query.promise;
   assert.equal(observed.path, `/api/log/?request_id=${requestId}&page_size=10`);
   assert.equal(observed.authorization, `Bearer ${logAccessToken}`);
-  assert.equal((await readMeta(path)).usage_log, null);
+  assert.equal(Object.hasOwn(await readMeta(path), 'usage_log'), false);
   release.resolve();
 
   const meta = await readMeta(path, value => Boolean(value.usage_log));
@@ -332,19 +331,27 @@ test('only includes caller details in the matching usage log after an opt-in rep
   assert.equal(meta.channel, row.channel);
   assert.equal(meta.channel_name, row.channel_name);
   for (const field of ['user_id', 'username', 'token_id', 'token_name', 'ip', 'content']) {
-    assert.equal(Object.hasOwn(meta.usage_log, field), false);
+    assert.equal(meta.usage_log[field], row[field]);
   }
   assert.notEqual(meta.request_id, meta.usage_log.request_id);
   assert.equal(meta.new_api_request_id, meta.usage_log.request_id);
 
   const otherChannel = { id: 126, type: 1 };
-  const ctx = { channel: otherChannel, config: { archiveUserInfo: true } };
-  assert.equal((await postReport(t, url, 'raw', ctx, { requestId, cost: {} })).status, 204);
-  const reported = await readMeta(path);
-  assert.equal(reported.channel, otherChannel.id);
-  assert.equal(reported.channel_name, null);
+  const ctx = {
+    model: 'archive-model', channel: otherChannel,
+    config: { summaryFields: ' user_id \r\nid\nchannel_name\nmodel_name\nstream' },
+  };
+  const record = {
+    requestId, user: { id: 23, username: 'test-user' }, token: { id: 41, name: 'test-token' },
+    response: { stream: false },
+  };
+  assert.equal((await postReport(t, url, 'raw', ctx, record)).status, 204);
   const metadataText = await readFile(join(path, 'meta.json'), 'utf8');
   const exact = JSON.parse(metadataText, (key, value, context) => key === 'id' ? context.source : value);
-  assert.deepEqual(exact.usage_log, row);
-  assert.doesNotMatch(metadataText, /test-log-access-token|excluded-field|other-request/);
+  assert.deepEqual(exact, {
+    user_id: row.user_id,
+    model_name: 'archive-model',
+    usage_log: { id: row.id, user_id: row.user_id, channel_name: row.channel_name, model_name: row.model_name },
+  });
+  assert.doesNotMatch(metadataText, /test-user|test-token|web_search|"token_id"|"ip"|test-log-access-token|excluded-field|other-request/);
 });
