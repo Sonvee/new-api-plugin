@@ -21,11 +21,13 @@ The proxy archives POST requests under `/v1/`, `/v1beta/`, `/v1alpha/`, `/gemini
 
 Each capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The `X-Archive-Request-Id` response header identifies the directory.
 
-- `request.body` contains the client's HTTP body. The proxy spools it to disk before forwarding it.
+- `request.body` contains the client's HTTP body. The proxy saves chunks as it forwards them to New API. If New API ends the exchange before the full upload, the capture can be partial.
 - `response.body` contains the HTTP body returned through the proxy. The proxy writes SSE chunks as it forwards them. Bodies retain their content encoding, such as gzip.
 - `request.json` contains the readable request body, with indented JSON or a JSON object containing text.
 - `response.json` includes the response body in a readable format. SSE is listed by event. Chat Completions also combines text and reasoning fragments for each choice.
 - `meta.json` records the path without its query string, content types and encodings, status, timestamps, and completion flags. The flags describe HTTP capture. A directory without `meta.json` may be in progress or left over from an interrupted process.
+
+The proxy continues forwarding if it cannot create an archive directory or write a body file. Check the proxy logs for the storage error. If metadata can still be written, `request_archive_error` or `response_archive_error` identifies the affected body and its completion flag is `false`.
 
 The matching usage log row is saved under `usage_log` in `meta.json` when log lookup is configured and finds a match.
 

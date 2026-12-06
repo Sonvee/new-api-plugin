@@ -1,11 +1,11 @@
 import { once } from 'node:events';
-import { createReadStream } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { createServer, request as requestHttp } from 'node:http';
 import { request as requestHttps } from 'node:https';
+import { PassThrough } from 'node:stream';
 import { finished, pipeline } from 'node:stream/promises';
 
-import { copyResponse, createArchive, finishArchive, saveRequest, updateArchive } from './archive.mjs';
+import { copyBody, createArchive, finishArchive, updateArchive } from './archive.mjs';
 import { createReportReceiver, REPORT_PATH } from './report.mjs';
 import { findUsageLog } from './usage-log.mjs';
 
@@ -25,23 +25,31 @@ function forwardedHeaders(headers) {
   return result;
 }
 
-async function forward(request, response, upstream, archive, requestLength, signal) {
+async function forward(request, response, upstream, archive, signal) {
   const headers = forwardedHeaders(request.headers);
   delete headers.expect;
   delete headers[ARCHIVE_ID_HEADER];
   headers.host = upstream.host;
-  if (archive) {
-    headers['content-length'] = requestLength;
-    headers[ARCHIVE_ID_HEADER] = archive.meta.request_id;
-  } else if (request.headers['transfer-encoding']) {
-    headers['transfer-encoding'] = 'chunked';
-  }
+  if (archive) headers[ARCHIVE_ID_HEADER] = archive.meta.request_id;
+  if (request.headers['transfer-encoding']) headers['transfer-encoding'] = 'chunked';
 
   const send = upstream.protocol === 'https:' ? requestHttps : requestHttp;
   const outgoing = send(upstream, { method: request.method, path: request.url, headers, signal });
   const incoming = once(outgoing, 'response', { signal });
-  const source = archive ? createReadStream(archive.requestPath) : request;
-  const upload = Promise.allSettled([pipeline(source, outgoing, { signal })]);
+  // 上游提前结束上传时，只关闭上传流，保留客户端连接以返回上游的响应。
+  const source = new PassThrough();
+  const onRequestError = (error) => source.destroy(error);
+  request.on('error', onRequestError);
+  const upload = archive
+    ? pipeline(source, (chunks) => copyBody(archive, 'request', chunks), outgoing, { signal })
+    : pipeline(source, outgoing, { signal });
+  const uploadDone = upload.then(() => {
+    if (archive) {
+      archive.requestForwarded = request.complete;
+      archive.meta.request_complete = request.complete && !archive.meta.request_archive_error;
+    }
+  }, () => {});
+  request.pipe(source);
 
   let reply;
   try {
@@ -61,15 +69,18 @@ async function forward(request, response, upstream, archive, requestLength, sign
       response.flushHeaders();
     }
     if (archive) {
-      await pipeline(reply, (chunks) => copyResponse(archive, chunks), response, { signal });
-      archive.meta.response_complete = reply.complete;
+      await pipeline(reply, (chunks) => copyBody(archive, 'response', chunks), response, { signal });
+      archive.responseForwarded = reply.complete;
+      archive.meta.response_complete = reply.complete && !archive.meta.response_archive_error;
     } else {
       await pipeline(reply, response, { signal });
     }
   } finally {
     if (reply && !reply.complete) reply.destroy();
     if (!outgoing.writableFinished) outgoing.destroy();
-    await upload;
+    await uploadDone;
+    request.unpipe(source);
+    request.off('error', onRequestError);
   }
 }
 
@@ -85,14 +96,14 @@ async function sendError(response, archive, status, message) {
       await writeFile(archive.responsePath, body, { flag: 'wx', mode: 0o600 });
       saved = true;
     } catch (error) {
-      console.error('Archive error response failed', archive.meta.request_id, error.code ?? error.name);
+      archive.meta.response_archive_error = error.code ?? error.name;
+      console.error('Archive error response failed', archive.meta.request_id, archive.meta.response_archive_error);
     }
   }
   const done = finished(response, { cleanup: true });
   response.writeHead(status, {
     'content-type': type,
     'content-length': body.length,
-    ...(status === 507 && { connection: 'close' }),
     ...(archive && { [ARCHIVE_ID_HEADER]: archive.meta.request_id }),
   });
   response.end(body);
@@ -134,31 +145,26 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
 
     const capture = request.method === 'POST' && pathPrefixes.some((prefix) => path.startsWith(prefix));
     let archive;
-    let requestLength;
-    let archivingRequest = capture;
-    try {
-      if (capture) {
+    if (capture) {
+      try {
         archive = await createArchive(archiveDir, request, path);
-        requestLength = await saveRequest(archive, request);
-        archivingRequest = false;
+      } catch (error) {
+        console.error('Archive directory creation failed', error.code ?? error.name);
       }
-      await forward(request, response, upstream, archive, requestLength, controller.signal);
+    }
+    try {
+      await forward(request, response, upstream, archive, controller.signal);
     } catch (error) {
       if (archive) archive.meta.error = error.code ?? error.name;
       if (!controller.signal.aborted && !response.headersSent && !response.destroyed) {
-        const status = archivingRequest ? 507 : 502;
-        const message = archivingRequest ? 'Request archive unavailable' : 'New API upstream unavailable';
         try {
-          await sendError(response, archive, status, message);
+          await sendError(response, archive, 502, 'New API upstream unavailable');
         } catch (writeError) {
           console.error('Archive response failed', archive?.meta.request_id, writeError.code ?? writeError.name);
           response.destroy();
         }
       } else if (!response.destroyed && !response.writableEnded) {
         response.destroy();
-      }
-      if (archivingRequest && !controller.signal.aborted) {
-        console.error('Archive request failed', archive?.meta.request_id, error.code ?? error.name);
       }
     } finally {
       if (archive) {
@@ -202,7 +208,6 @@ if (import.meta.main) {
   }
   const pathPrefixes = prefixes?.split(',').map((prefix) => prefix.trim()).filter(Boolean);
   const server = createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes, reportSecret, logAccessToken });
-  await mkdir(archiveDir, { recursive: true, mode: 0o700 });
   server.listen(port, host);
   await once(server, 'listening');
   console.log('New API archive proxy listening on', server.address());

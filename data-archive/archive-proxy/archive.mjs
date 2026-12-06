@@ -47,42 +47,28 @@ export async function createArchive(root, request, path) {
 }
 
 /**
- * 先落盘再转发以保留客户端提交的正文，包括网关提前返回错误的情形。
+ * 逐块归档正文。写盘失败时标记损坏的归档，继续把原始块交给转发流。
  * @param {Awaited<ReturnType<typeof createArchive>>} archive 当前归档。
- * @param {import('node:http').IncomingMessage} request 客户端请求。
- * @returns {Promise<number>} 已保存正文的字节数。
+ * @param {'request' | 'response'} side 归档的正文方向。
+ * @param {AsyncIterable<Buffer>} source 待转发的正文。
+ * @returns {AsyncGenerator<Buffer>} 原始正文块。
  */
-export async function saveRequest(archive, request) {
-  const file = await open(archive.requestPath, PRIVATE_FILE.flag, PRIVATE_FILE.mode);
-  let bytes = 0;
-  try {
-    // 写入失败时保留连接，让调用方有机会收到 507。
-    for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-      await file.writeFile(chunk);
-      bytes += chunk.length;
-    }
-  } finally {
-    await file.close();
-  }
-  archive.meta.request_complete = request.complete;
-  return bytes;
-}
+export async function* copyBody(archive, side, source) {
+  const errorField = `${side}_archive_error`;
+  const recordError = (error) => {
+    if (archive.meta[errorField]) return;
+    archive.meta[errorField] = error.code ?? error.name;
+    console.error(`Archive ${side} body failed`, archive.meta.request_id, archive.meta[errorField]);
+  };
 
-/**
- * 每次写入一个原始响应块，再交给转发流。磁盘与客户端共用回压。
- * @param {Awaited<ReturnType<typeof createArchive>>} archive 当前归档。
- * @param {AsyncIterable<Buffer>} source 网关响应正文。
- * @returns {AsyncGenerator<Buffer>}
- */
-export async function* copyResponse(archive, source) {
-  const file = await open(archive.responsePath, PRIVATE_FILE.flag, PRIVATE_FILE.mode);
+  const file = await open(archive[`${side}Path`], PRIVATE_FILE.flag, PRIVATE_FILE.mode).catch(recordError);
   try {
     for await (const chunk of source) {
-      await file.writeFile(chunk);
+      if (file && !archive.meta[errorField]) await file.writeFile(chunk).catch(recordError);
       yield chunk;
     }
   } finally {
-    await file.close();
+    await file?.close().catch(recordError);
   }
 }
 
@@ -130,8 +116,8 @@ export function updateArchive(archive) {
     if (archive.discarded) return;
     if (archive.report) Object.assign(archive.meta, archive.report.settings);
 
-    const { archive_filter: filter, response_status: status, request_complete, response_complete } = archive.meta;
-    const successful = request_complete && response_complete &&
+    const { archive_filter: filter, response_status: status } = archive.meta;
+    const successful = archive.requestForwarded && archive.responseForwarded &&
       status >= 200 && status < 300 && !archive.report?.requestFailed;
     const outcome = successful ? 'success' : 'failure';
     if (filter !== 'all' && filter !== outcome) {

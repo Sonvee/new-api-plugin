@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -262,6 +262,39 @@ test('forwards paths outside the archive selection without writing files', { tim
   assert.equal((await readBody(response)).toString(), 'example');
   assert.equal(response.headers['x-archive-request-id'], undefined);
   assert.deepEqual(await readdir(root), []);
+});
+
+test('forwards the original body when the archive directory cannot be created', { timeout: 8000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'data-archive-blocked-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const archiveDir = join(root, 'not-a-directory');
+  await writeFile(archiveDir, 'blocked');
+  const { url } = await setup(t, async (req, res) => {
+    res.end(await readBody(req));
+  }, { archiveDir });
+
+  const body = Buffer.from('{"input":"保留原文"}');
+  const response = await post(`${url}/v1/responses`, body);
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers['x-archive-request-id'], undefined);
+  assert.deepEqual(await readBody(response), body);
+});
+
+test('forwards the full response when its archive file cannot be opened', { timeout: 8000 }, async (t) => {
+  const body = 'data: example\n\ndata: [DONE]\n\n';
+  const { url, root } = await setup(t, async (req, res) => {
+    await readBody(req);
+    const [day] = await readdir(root);
+    await writeFile(join(root, day, req.headers['x-archive-request-id'], 'response.body'), 'occupied');
+    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(body);
+  });
+
+  const response = await post(`${url}/v1/responses`, '{}');
+  assert.equal(response.statusCode, 200);
+  assert.equal((await readBody(response)).toString(), body);
+  const meta = await readMeta(await archivePath(root, response));
+  assert.equal(meta.response_complete, false);
+  assert.equal(meta.response_archive_error, 'EEXIST');
 });
 
 test('preserves the usage log row and filters only by exact keys after a callback', { timeout: 8000 }, async (t) => {

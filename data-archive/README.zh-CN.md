@@ -25,7 +25,7 @@ node data-archive/archive-proxy/proxy.mjs
 
 | 文件 | 内容 |
 | --- | --- |
-| `request.body` | 客户端提交的原始正文。代理先以流式方式写完请求文件，再转发给 New API。 |
+| `request.body` | 客户端提交的原始正文。代理逐块保存并转发给 New API。如果 New API 在上传结束前提前结束请求，可能只保存已收到的部分。 |
 | `response.body` | 代理向客户端转发的响应正文。普通 JSON 和 SSE 都按原始字节写入，并保留 gzip 等内容编码。 |
 | `request.json` | 易读的请求正文。JSON 按层级缩进，纯文本封装为 JSON。 |
 | `response.json` | 易读的响应正文。SSE 按事件展开，Chat Completions 还会按 `choices` 合并输出文本和推理文本。 |
@@ -34,6 +34,8 @@ node data-archive/archive-proxy/proxy.mjs
 `request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。附加字段在有值时保存，有效的 `0` 和 `false` 原样保存。
 
 SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `request_complete` 或 `response_complete` 为 `false`。完成标记反映 HTTP 采集状态，模型协议自己的结束事件原样保存在正文里。没有 `meta.json` 的目录可能正在写入，也可能由进程退出时留下。
+
+归档目录无法创建或正文无法写入时，代理仍会继续转发，具体原因可在代理日志中查看。如果 `meta.json` 仍能写入，`request_archive_error` 或 `response_archive_error` 会记录对应正文的写入错误，完成标记为 `false`。
 
 正文可能包含敏感数据。将归档放在仓库和 Web 根目录之外，为归档目录限制读取权限，并按需要清理旧文件。元数据不落盘 Authorization 和 Cookie 头，正文里的内容仍会原样保留。若响应只包含附件地址，归档保存该地址。
 
