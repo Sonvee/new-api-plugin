@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.7.3',
+  version: '0.7.4',
   author: { name: 'Sonvee' },
   description: {
     en: 'Configure file archiving for New API requests',
@@ -17,8 +17,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive fields', zh: '归档字段' },
         description: {
-          en: 'Enter one exact field name per line to filter meta.json. Filtering requires a callback. Leave blank to keep all available fields',
-          zh: '每行填写一个原字段名，精确筛选 meta.json。筛选需配置回调。留空时保留所有可用字段',
+          en: 'Enter one exact usage log field name per line. Filtering requires a callback. Leave blank to include all fields from the matching log. The proxy always keeps its capture metadata',
+          zh: '每行填写一个使用日志的原字段名。筛选需配置回调。留空时合并匹配日志的全部字段。代理始终保留采集元数据',
         },
         format: 'textarea',
         default: '',

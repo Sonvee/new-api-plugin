@@ -38,7 +38,7 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.7.3`. Run the companion proxy from `archive-proxy/`.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.7.4`. Run the companion proxy from `archive-proxy/`.
 2. Add and enable a Data Archive instance under **Request Processing**.
 3. Enter one usage log field name per line under **Archive fields**, or leave it blank to include all fields from the matching log. The proxy always keeps its capture metadata.
 4. Set up callbacks to save readable data or filter archives by field or request result. For a new callback setup, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.

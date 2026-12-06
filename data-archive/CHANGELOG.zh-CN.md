@@ -1,17 +1,14 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.7.3"
+version: "0.7.4"
 locale: zh-CN
 ---
 # Changelog
 
-## [0.7.3]
+## [0.7.4]
 
 ### Changed
 
-- 「归档字段」用于筛选 `meta.json`。已有实例可继续使用保存的字段名单。
-
-### Removed
-
-- 移除「使用日志 → 请求处理」中的请求参数摘要。
+- `meta.json` 在顶层合并匹配的 New API 使用日志字段，保留原字段名和值。同名字段以代理采集值为准，日志的 `request_id` 对应归档中的 `new_api_request_id`。
+- 「归档字段」按原字段名筛选使用日志。留空时合并匹配日志的全部字段。代理始终保留采集元数据。
