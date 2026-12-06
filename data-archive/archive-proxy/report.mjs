@@ -1,7 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { updateArchive } from './archive.mjs';
-
 /** 接收 New API 请求结束报告的固定路径。 */
 export const REPORT_PATH = '/_archive/report';
 const REPORT_BYTES = 8 * 1024;
@@ -16,16 +14,18 @@ function digest(value) {
 
 function parseReport(payload) {
   const report = JSON.parse(payload) ?? {};
-  const { request_id, archive_mode, archive_filter = 'all', metadata_fields } = report;
+  const { request_id, archive_mode, archive_filter = 'all', metadata_fields, log_access_token } = report;
   if (typeof request_id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(request_id) ||
       !MODES.includes(archive_mode) || !FILTERS.includes(archive_filter)) return null;
   if (metadata_fields != null && (!Array.isArray(metadata_fields) ||
       !metadata_fields.every(field => typeof field === 'string'))) return null;
+  if (log_access_token != null && typeof log_access_token !== 'string') return null;
 
   return {
     request_id,
     metadataFields: metadata_fields == null ? null : new Set(metadata_fields),
     requestFailed: report.request_failed === true,
+    logAccessToken: log_access_token?.trim(),
     settings: { archive_mode, archive_filter },
   };
 }
@@ -33,8 +33,9 @@ function parseReport(payload) {
 /**
  * 关联请求归档和异步报告。两者可能以任意顺序到达，不阻塞客户端响应。
  * @param {string} secret 接收报告的共享密钥。空值会关闭接收。
+ * @param {(archive: Awaited<ReturnType<typeof import('./archive.mjs').createArchive>>) => Promise<void>} applyReport 归档已完成时应用匹配的报告。
  */
-export function createReportReceiver(secret) {
+export function createReportReceiver(secret, applyReport) {
   const authorization = secret ? digest(`Bearer ${secret}`) : null;
   const pending = new Map();
 
@@ -85,7 +86,7 @@ export function createReportReceiver(secret) {
         archive.report ??= report;
         remember(id, { archive });
         try {
-          await updateArchive(archive);
+          await applyReport(archive);
         } catch (error) {
           console.error('Archive report failed', archive.meta.request_id, error.code ?? error.name);
           return response.writeHead(500).end();

@@ -299,7 +299,7 @@ test('forwards the full response when its archive file cannot be opened', { time
   assert.equal(meta.response_archive_error, 'EEXIST');
 });
 
-test('merges usage log fields at the top level and preserves capture metadata after filtering', { timeout: 8000 }, async (t) => {
+test('merges the full usage log from a callback that arrives before capture', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-log-id';
   const logAccessToken = 'test-log-access-token';
   const row = {
@@ -329,8 +329,10 @@ test('merges usage log fields at the top level and preserves capture metadata af
     }
     await readBody(req);
     res.writeHead(200, { 'x-oneapi-request-id': requestId }).end('complete');
-  }, { logAccessToken });
+  });
 
+  const config = { archiveLogAccessToken: logAccessToken };
+  assert.equal((await postReport(t, url, 'raw', { config }, { requestId })).status, 204);
   const response = await post(`${url}/v1/chat/completions`, '{}');
   assert.equal((await readBody(response)).toString(), 'complete');
   const path = await archivePath(root, response);
@@ -349,17 +351,35 @@ test('merges usage log fields at the top level and preserves capture metadata af
   assert.deepEqual(await readExact(), { ...capture, ...logFields });
   assert.equal(meta.request_id, response.headers['x-archive-request-id']);
   assert.equal(meta.new_api_request_id, logRequestId);
+});
 
-  const ctx = {
-    model: 'callback-model',
-    config: { summaryFields: 'model_name\nusername' },
-  };
-  const record = {
-    requestId, user: { id: 23, username: 'test-user' }, token: { id: 41, name: 'test-token' },
-    response: { stream: false },
-  };
-  assert.equal((await postReport(t, url, 'raw', ctx, record)).status, 204);
-  assert.deepEqual(await readExact(), {
-    ...capture, model_name: row.model_name, username: row.username,
+test('uses the panel log token from a callback that arrives after capture', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-panel-log-id';
+  const token = 'test-panel-log-token';
+  const query = Promise.withResolvers();
+  const { url, root } = await setup(t, async (req, res) => {
+    if (req.method === 'GET') {
+      query.resolve({ path: req.url, authorization: req.headers.authorization });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        success: true,
+        data: { items: [{ request_id: requestId, type: 2, model_name: 'panel-model', username: 'test-user', quota: 10 }] },
+      }));
+      return;
+    }
+    await readBody(req);
+    res.writeHead(200, { 'x-oneapi-request-id': requestId }).end('complete');
+  });
+
+  const response = await post(`${url}/v1/chat/completions`, '{}');
+  await readBody(response);
+  const path = await archivePath(root, response);
+  const capture = await readMeta(path);
+  const config = { archiveLogAccessToken: token, summaryFields: 'model_name\nusername' };
+  assert.equal((await postReport(t, url, 'raw', { config }, { requestId })).status, 204);
+  assert.deepEqual(await query.promise, {
+    path: `/api/log/?request_id=${requestId}&page_size=10`, authorization: `Bearer ${token}`,
+  });
+  assert.deepEqual(await readMeta(path, value => value.model_name === 'panel-model'), {
+    ...capture, model_name: 'panel-model', username: 'test-user',
   });
 });

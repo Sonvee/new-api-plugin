@@ -1,16 +1,19 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.7.4"
+version: "0.7.5"
 locale: en
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [0.7.4]
+## [0.7.5]
 
-### Changed
+### Added
 
-- `meta.json` merges fields from the matching New API usage log at the top level, preserving their original names and values. The proxy keeps its own values for duplicate fields. The log's `request_id` corresponds to `new_api_request_id` in the archive.
-- **Archive fields** selects usage log fields by exact name. Leave it blank to include all fields from the matching log. The proxy always keeps its capture metadata.
+- Set the **Usage log access token** in the plugin configuration below **Archive callback secret**. The proxy uses the token from the matching callback to look up usage logs.
+
+### Removed
+
+- Removed environment variable configuration for the usage log token. Enter your existing token in the plugin panel when upgrading.

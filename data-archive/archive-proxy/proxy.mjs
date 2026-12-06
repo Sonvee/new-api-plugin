@@ -113,10 +113,10 @@ async function sendError(response, archive, status, message) {
 
 /**
  * 创建固定上游的 HTTP 反向代理。匹配路径前缀的 POST 请求会归档，其他 HTTP 请求直接转发。
- * @param {{upstreamUrl: string, archiveDir: string, pathPrefixes?: string[], reportSecret?: string, logAccessToken?: string}} options 代理配置。
+ * @param {{upstreamUrl: string, archiveDir: string, pathPrefixes?: string[], reportSecret?: string}} options 代理配置。
  * @returns {import('node:http').Server} 待监听的 HTTP 服务。
  */
-export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEFAULT_PREFIXES, reportSecret = '', logAccessToken = '' }) {
+export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEFAULT_PREFIXES, reportSecret = '' }) {
   const upstream = new URL(upstreamUrl);
   if (!/^https?:$/.test(upstream.protocol) || upstream.pathname !== '/' ||
       upstream.username || upstream.password || upstream.search || upstream.hash) {
@@ -126,7 +126,29 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
     throw new Error('Configure ARCHIVE_DIR and HTTP path prefixes starting with /');
   }
 
-  const reports = createReportReceiver(reportSecret);
+  async function loadUsageLog(archive) {
+    const requestId = archive.meta.new_api_request_id;
+    const token = archive.report?.logAccessToken;
+    if (!token) return;
+    // 取出后立即移除凭证，避免归档完成和回调到达时重复触发查询。
+    delete archive.report.logAccessToken;
+    if (!requestId || archive.discarded) return;
+
+    try {
+      const log = await findUsageLog(upstream, token, requestId);
+      if (log && !archive.discarded) {
+        archive.usageLog = log;
+        await updateArchive(archive);
+      }
+    } catch (error) {
+      console.error('Archive usage log lookup failed', archive.meta.request_id, error.code ?? error.name);
+    }
+  }
+
+  const reports = createReportReceiver(reportSecret, async (archive) => {
+    await updateArchive(archive);
+    void loadUsageLog(archive);
+  });
   return createServer(async (request, response) => {
     const path = request.url?.split('?', 1)[0];
     if (!path?.startsWith('/') || path.startsWith('//')) {
@@ -168,25 +190,13 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
       }
     } finally {
       if (archive) {
-        const requestId = archive.meta.new_api_request_id;
-        const lookupLog = logAccessToken && requestId;
         try {
           reports.track(archive);
           await finishArchive(archive);
         } catch (error) {
           console.error('Archive metadata failed', archive.meta.request_id, error.code ?? error.name);
         }
-        if (lookupLog && !archive.discarded) {
-          try {
-            const log = await findUsageLog(upstream, logAccessToken, requestId);
-            if (log) {
-              archive.usageLog = log;
-              await updateArchive(archive);
-            }
-          } catch (error) {
-            console.error('Archive usage log lookup failed', archive.meta.request_id, error.code ?? error.name);
-          }
-        }
+        await loadUsageLog(archive);
       }
     }
   });
@@ -198,7 +208,6 @@ if (import.meta.main) {
     ARCHIVE_DIR: archiveDir,
     ARCHIVE_PATH_PREFIXES: prefixes,
     ARCHIVE_REPORT_SECRET: reportSecret,
-    ARCHIVE_LOG_ACCESS_TOKEN: logAccessToken,
     LISTEN_HOST: host = '127.0.0.1',
     LISTEN_PORT: portValue = '3100',
   } = process.env;
@@ -207,7 +216,7 @@ if (import.meta.main) {
     throw new Error('LISTEN_PORT must be an integer from 1 to 65535');
   }
   const pathPrefixes = prefixes?.split(',').map((prefix) => prefix.trim()).filter(Boolean);
-  const server = createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes, reportSecret, logAccessToken });
+  const server = createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes, reportSecret });
   server.listen(port, host);
   await once(server, 'listening');
   console.log('New API archive proxy listening on', server.address());

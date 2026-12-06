@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.7.4',
+  version: '0.7.5',
   author: { name: 'Sonvee' },
   description: {
     en: 'Configure file archiving for New API requests',
@@ -17,8 +17,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive fields', zh: '归档字段' },
         description: {
-          en: 'Enter one exact usage log field name per line. Filtering requires a callback. Leave blank to include all fields from the matching log. The proxy always keeps its capture metadata',
-          zh: '每行填写一个使用日志的原字段名。筛选需配置回调。留空时合并匹配日志的全部字段。代理始终保留采集元数据',
+          en: 'To archive usage log fields, create a New API administrator personal access token with log:read permission and enter it under Usage log access token. Enter one exact field name per line, or leave this list blank to include all fields from the matching log. The proxy always keeps its capture metadata',
+          zh: '归档使用日志字段前，必须先创建具有 log:read 权限的 New API 管理员个人访问令牌，并填入「使用日志访问令牌」。每行填写一个原字段名，留空则合并匹配日志的全部字段。代理始终保留采集元数据',
         },
         format: 'textarea',
         default: '',
@@ -68,8 +68,17 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive callback secret', zh: '归档回调密钥' },
         description: {
-          en: 'Required for readable data and archive field or result filtering. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
-          zh: '保存处理后数据、按字段或按结果筛选归档时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
+          en: 'Required to include usage logs, save readable data, or filter by result. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
+          zh: '归档使用日志、保存处理后数据或按结果筛选归档时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
+        },
+        format: 'password',
+      },
+      archiveLogAccessToken: {
+        type: 'string',
+        title: { en: 'Usage log access token', zh: '使用日志访问令牌' },
+        description: {
+          en: 'New API administrator personal access token with log:read permission. Requires a working archive callback. Leave blank to skip the usage log lookup',
+          zh: '填写具有 log:read 权限的 New API 管理员个人访问令牌，需配置归档回调。留空则跳过使用日志查询',
         },
         format: 'password',
       },
@@ -82,13 +91,13 @@ function readSelectedFields(value) {
 }
 
 /**
- * 将字段名单和归档策略上报给代理。代理通过请求 ID 单独查询使用日志。
- * @param {{ config?: { summaryFields?: string, archiveMode?: string, archiveFilter?: 'all' | 'success' | 'failure', archiveReportUrl?: string, archiveReportSecret?: string } }} ctx 实例配置。
+ * 将字段名单、归档策略和可选的日志查询凭证上报给代理。
+ * @param {{ config?: { summaryFields?: string, archiveMode?: string, archiveFilter?: 'all' | 'success' | 'failure', archiveReportUrl?: string, archiveReportSecret?: string, archiveLogAccessToken?: string } }} ctx 实例配置。
  * @param {{ requestId: string, error?: { status: number } }} record 用于关联归档和判断请求是否失败的 New API 报告。
  */
 export function report(ctx, record) {
   const {
-    summaryFields, archiveMode = 'raw', archiveFilter = 'all', archiveReportUrl, archiveReportSecret,
+    summaryFields, archiveMode = 'raw', archiveFilter = 'all', archiveReportUrl, archiveReportSecret, archiveLogAccessToken,
   } = ctx.config ?? {};
   if (!archiveReportSecret || !record.requestId) return;
 
@@ -103,6 +112,7 @@ export function report(ctx, record) {
       archive_filter: archiveFilter,
       metadata_fields: selected.size === 0 ? null : [...selected],
       request_failed: Boolean(record.error),
+      log_access_token: archiveLogAccessToken?.trim() || undefined,
     }),
   });
   if (response.status !== 204) throw new Error(`Archive callback returned HTTP ${response.status}`);
