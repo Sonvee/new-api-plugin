@@ -205,7 +205,9 @@ test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, 
   const ctx = { model: 'partial-model', config: { archiveFilter: 'failure', summaryFields: 'model\nraw_fallback' } };
   assert.equal((await postReport(t, url, 'processed', ctx, { requestId })).status, 204);
   const processed = await readMeta(path);
-  assert.deepEqual(processed, { raw_fallback: ['response.body'] });
+  assert.deepEqual(processed, {
+    ...meta, archive_mode: 'processed', archive_filter: 'failure', raw_fallback: ['response.body'],
+  });
   const readable = JSON.parse(await readFile(join(path, 'response.json'), 'utf8'));
   assert.equal(readable.complete, false);
   assert.equal(readable.partial_event.data, 'partial');
@@ -297,7 +299,7 @@ test('forwards the full response when its archive file cannot be opened', { time
   assert.equal(meta.response_archive_error, 'EEXIST');
 });
 
-test('preserves the usage log row and filters only by exact keys after a callback', { timeout: 8000 }, async (t) => {
+test('merges usage log fields at the top level and preserves capture metadata after filtering', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-log-id';
   const logAccessToken = 'test-log-access-token';
   const row = {
@@ -335,22 +337,22 @@ test('preserves the usage log row and filters only by exact keys after a callbac
   const observed = await query.promise;
   assert.equal(observed.path, `/api/log/?request_id=${requestId}&page_size=10`);
   assert.equal(observed.authorization, `Bearer ${logAccessToken}`);
-  assert.equal(Object.hasOwn(await readMeta(path), 'usage_log'), false);
+  const capture = await readMeta(path);
+  assert.equal(Object.hasOwn(capture, 'model_name'), false);
   release.resolve();
 
-  const meta = await readMeta(path, value => Boolean(value.usage_log));
+  const meta = await readMeta(path, value => value.model_name === row.model_name);
   assert.equal(lookups, 2);
   const readExact = async () => JSON.parse(await readFile(join(path, 'meta.json'), 'utf8'),
     (key, value, context) => key === 'id' ? context.source : value);
-  assert.deepEqual((await readExact()).usage_log, row);
-  assert.equal(Object.hasOwn(meta, 'channel'), false);
-  assert.equal(Object.hasOwn(meta, 'channel_name'), false);
-  assert.notEqual(meta.request_id, meta.usage_log.request_id);
-  assert.equal(meta.new_api_request_id, meta.usage_log.request_id);
+  const { request_id: logRequestId, ...logFields } = row;
+  assert.deepEqual(await readExact(), { ...capture, ...logFields });
+  assert.equal(meta.request_id, response.headers['x-archive-request-id']);
+  assert.equal(meta.new_api_request_id, logRequestId);
 
   const ctx = {
     model: 'callback-model',
-    config: { summaryFields: ' user_id \r\nid\nchannel_name\nmodel_name\nstream\nother\nextra' },
+    config: { summaryFields: 'model_name\nusername' },
   };
   const record = {
     requestId, user: { id: 23, username: 'test-user' }, token: { id: 41, name: 'test-token' },
@@ -358,9 +360,6 @@ test('preserves the usage log row and filters only by exact keys after a callbac
   };
   assert.equal((await postReport(t, url, 'raw', ctx, record)).status, 204);
   assert.deepEqual(await readExact(), {
-    usage_log: {
-      id: row.id, user_id: row.user_id, channel_name: row.channel_name, model_name: row.model_name,
-      other: '', extra: { flag: false },
-    },
+    ...capture, model_name: row.model_name, username: row.username,
   });
 });

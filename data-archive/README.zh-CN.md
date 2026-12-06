@@ -29,7 +29,7 @@ node data-archive/archive-proxy/proxy.mjs
 | `response.body` | 代理向客户端转发的响应正文。普通 JSON 和 SSE 都按原始字节写入，并保留 gzip 等内容编码。 |
 | `request.json` | 易读的请求正文。JSON 按层级缩进，纯文本封装为 JSON。 |
 | `response.json` | 易读的响应正文。SSE 按事件展开，Chat Completions 还会按 `choices` 合并输出文本和推理文本。 |
-| `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。查到的使用日志保存在 `usage_log` 中。 |
+| `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。查到的使用日志字段合并到顶层。 |
 
 `request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。附加字段在有值时保存，有效的 `0` 和 `false` 原样保存。
 
@@ -43,7 +43,7 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.7.3`。归档代理使用 `archive-proxy/` 中的运行文件。
 2. 在「请求处理」添加并启用「数据归档」实例。
-3. 在「归档字段」中每行填写一个原字段名，或留空保留所有可用字段。已有实例保存过的字段名单可以继续使用。
+3. 在「归档字段」中每行填写一个使用日志的原字段名，或留空合并整条日志的字段。代理的采集元数据始终保留。
 4. 保存处理后数据、按字段或按结果筛选归档时，需要配置归档回调。首次配置时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
 5. 「归档回调地址」留空时使用 `http://archive-proxy:3100/_archive/report`。默认地址适用于 New API 和 `archive-proxy` 共用 Docker 网络且 New API 的出站访问策略允许该地址的部署。其他部署可填写 New API 能访问的 `/_archive/report` 地址。
 6. 在「归档类型」下拉菜单中选择新请求的正文格式。建议每条请求只匹配一个填有回调密钥的实例。
@@ -63,21 +63,17 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 ## 归档字段
 
-归档回调匹配后，代理按原字段名精确筛选 `meta.json` 和 `usage_log` 内的字段。留空时保存所有可用的采集字段和完整的使用日志行。要保留使用日志里的模型名和流式状态，分两行填写 `model_name` 和 `is_stream`。
+归档回调匹配后，代理按原字段名精确筛选使用日志。分两行填写 `model_name` 和 `username`，即可在采集元数据旁加入这两个字段。留空时合并匹配日志的全部字段。同名字段以采集元数据为准。
 
 ## 保存对应的 New API 使用日志
 
 在 `archive-proxy` 服务中设置 `ARCHIVE_LOG_ACCESS_TOKEN`，填写具有 `log:read` 权限的 New API 管理员个人访问令牌。归档代理会在完成正文转发后，使用网关响应头返回的请求 ID，从 `NEW_API_URL` 上的 `GET /api/log/` 查询日志。启用此功能只需为归档代理配置令牌，插件回调可单独配置。
 
-`usage_log` 直接使用日志接口返回的那一行，保留原字段名、值和类型。`use_time`、`channel_name` 和 `other` 等字段都按接口返回值保存，包括空字符串。
-
-填写 `usage_log` 可保留整条日志。填写单个日志字段名时，对应字段保留在 `usage_log` 对象内。查到匹配的日志后才会写入该对象。
-
-`usage_log.request_id` 是 New API 日志的请求 ID。`usage_log.created_at` 和 `usage_log.use_time` 沿用日志的秒单位。存在多条匹配记录时，优先保存消费记录，其次保存错误记录。查询错误可以按归档 UUID 在代理日志中定位。
+合并的字段沿用日志接口返回的字段名、值和类型，包括空字符串、`0` 和 `false`。`request_id` 保留归档 UUID，日志中的请求 ID 对应 `new_api_request_id`。`created_at` 和 `use_time` 沿用日志的秒单位。存在多条匹配记录时，优先保存消费记录，其次保存错误记录。查询错误可以按归档 UUID 在代理日志中定位。
 
 ## 为旧归档生成可读文件
 
-将单次请求的目录路径传给 `readable.mjs`。命令依据原始正文与 `meta.json` 中的 `archive_mode`、`path`、`request_content_type`、`response_content_type`、`request_content_encoding`、`response_content_encoding`、`request_complete` 和 `response_complete` 生成可读文件。使用字段名单时请保留这些字段，以便之后运行该命令。
+将单次请求的目录路径传给 `readable.mjs`。命令依据原始正文与 `meta.json` 中的 `archive_mode`、`path`、`request_content_type`、`response_content_type`、`request_content_encoding`、`response_content_encoding`、`request_complete` 和 `response_complete` 生成可读文件。
 
 ```powershell
 node data-archive/archive-proxy/readable.mjs 'D:\NewAPI\captures\2026-12-04\<请求 ID>'

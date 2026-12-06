@@ -83,19 +83,11 @@ export async function finishArchive(archive) {
 }
 
 async function writeMetadata(archive) {
-  // 筛选只作用于落盘副本。晚到的报告和日志仍可使用完整的采集状态。
   const selected = archive.report?.metadataFields;
-  const metadata = Object.fromEntries(Object.entries(archive.meta).filter(([name, value]) =>
-    hasMetadataValue(value) && (selected == null || selected.has(name))));
-
-  if (archive.usageLog) {
-    if (selected == null || selected.has('usage_log')) {
-      metadata.usage_log = archive.usageLog;
-    } else {
-      const logFields = Object.entries(archive.usageLog).filter(([name]) => selected.has(name));
-      if (logFields.length > 0) metadata.usage_log = Object.fromEntries(logFields);
-    }
-  }
+  const captureFields = Object.entries(archive.meta).filter(([, value]) => hasMetadataValue(value));
+  const logFields = Object.entries(archive.usageLog ?? {}).filter(([name]) =>
+    !Object.hasOwn(archive.meta, name) && (selected == null || selected.has(name)));
+  const metadata = Object.fromEntries([...captureFields, ...logFields]);
 
   const temporaryPath = join(archive.directory, `meta.${randomUUID()}.tmp`);
   try {
