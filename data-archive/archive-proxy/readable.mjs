@@ -2,19 +2,26 @@ import { createReadStream } from 'node:fs';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createBrotliDecompress, createGunzip, createInflate, createZstdDecompress } from 'node:zlib';
+
+import { bodyFiles, writeReadableParts } from './body-parts.mjs';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const DECODERS = { gzip: createGunzip, deflate: createInflate, br: createBrotliDecompress, zstd: createZstdDecompress };
 
-async function readText(path, encoding) {
+async function* readBodyParts(directory, files) {
+  for (const file of files) yield* createReadStream(join(directory, file));
+}
+
+async function readText(directory, files, encoding) {
   const encodings = (encoding ?? '').toLowerCase().split(',').map(value => value.trim());
   const decoders = encodings.filter(value => value && value !== 'identity').reverse();
   if (decoders.some(value => !Object.hasOwn(DECODERS, value))) return null;
 
   return pipeline(
-    createReadStream(path),
+    Readable.from(readBodyParts(directory, files), { objectMode: false }),
     ...decoders.map(value => DECODERS[value]()),
     async decoded => {
       const chunks = [];
@@ -195,7 +202,7 @@ function parseSse(text, path, transportComplete) {
   return { format: 'sse', complete, events, ...partialEvent };
 }
 
-async function describeBody(path, direction, meta) {
+async function describeBody(directory, direction, meta) {
   const contentType = meta[`${direction}_content_type`]?.split(';', 1)[0].trim().toLowerCase();
   const complete = meta[`${direction}_complete`] === true;
   const isJson = contentType === 'application/json' || contentType?.endsWith('+json');
@@ -203,7 +210,7 @@ async function describeBody(path, direction, meta) {
   if (contentType && !isJson && !contentType.startsWith('text/')) return unavailable('unsupported_content_type');
 
   try {
-    const text = await readText(path, meta[`${direction}_content_encoding`]);
+    const text = await readText(directory, bodyFiles(meta, direction), meta[`${direction}_content_encoding`]);
     if (text === null) return unavailable('unsupported_content_encoding');
     if (contentType === 'text/event-stream') {
       const value = parseSse(text, direction === 'response' ? meta.path ?? '' : '', complete);
@@ -226,22 +233,18 @@ async function describeBody(path, direction, meta) {
 
 /**
  * 从现有正文生成可读 JSON。旧归档也可通过命令补生成这两个文件。
- * @param {string} directory 包含 request.body 和 response.body 的目录。
- * @param {Record<string, unknown>} meta 归档的正文类型、编码和完成标记。
+ * @param {string} directory 包含原始正文或分片的目录。
+ * @param {Record<string, unknown>} meta 正文的状态和分片信息。成功写入后更新可读正文的分片列表。
  * @returns {Promise<Record<string, boolean>>} 可读文件能否替代各自的原始正文。
  */
 export async function writeReadableBodies(directory, meta) {
   const available = {};
   for (const direction of ['request', 'response']) {
-    const body = await describeBody(join(directory, `${direction}.body`), direction, meta);
-    const target = join(directory, `${direction}.json`);
-    const temporary = `${target}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporary, `${JSON.stringify(body.value, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-      await rename(temporary, target);
-    } finally {
-      await unlink(temporary).catch(() => {});
-    }
+    const body = await describeBody(directory, direction, meta);
+    const content = Buffer.from(`${JSON.stringify(body.value, null, 2)}\n`);
+    const parts = await writeReadableParts(directory, `${direction}.json`, content);
+    if (parts) meta[`${direction}_json_parts`] = parts;
+    else delete meta[`${direction}_json_parts`];
     available[direction] = body.available;
   }
   return available;
@@ -250,7 +253,24 @@ export async function writeReadableBodies(directory, meta) {
 if (import.meta.main) {
   if (process.argv.length !== 3) throw new Error('Usage: node readable.mjs <archive-directory>');
   const directory = resolve(process.argv[2]);
-  const meta = JSON.parse(await readFile(join(directory, 'meta.json'), 'utf8'));
+  const metaPath = join(directory, 'meta.json');
+  const meta = parseJson(await readFile(metaPath, 'utf8'));
   if (meta.archive_mode === 'processed') throw new Error('Regeneration requires an archive with original bodies');
+  const sides = ['request', 'response'];
+  const previous = sides.flatMap(side => bodyFiles(meta, side, 'json'));
   await writeReadableBodies(directory, meta);
+  const temporary = `${metaPath}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, `${JSON.stringify(meta, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+    await rename(temporary, metaPath);
+  } finally {
+    await unlink(temporary).catch(() => {});
+  }
+  const current = new Set(sides.flatMap(side => bodyFiles(meta, side, 'json')));
+  for (const file of previous) {
+    if (current.has(file)) continue;
+    await unlink(join(directory, file)).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
 }

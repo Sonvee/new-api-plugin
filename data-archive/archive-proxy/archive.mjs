@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { bodyFiles, createPartWriter } from './body-parts.mjs';
 import { writeReadableBodies } from './readable.mjs';
 
 const PRIVATE_FILE = { flag: 'wx', mode: 0o600 };
@@ -24,7 +25,6 @@ export function createArchive(root, request, path) {
   const directory = join(day, id);
   return {
     directory,
-    requestPath: join(directory, 'request.body'),
     responsePath: join(directory, 'response.body'),
     meta: {
       request_id: id,
@@ -48,10 +48,26 @@ export function createArchive(root, request, path) {
 /**
  * 为需要落盘的请求建立私有目录。
  * @param {ReturnType<typeof createArchive>} archive 当前归档。
+ * @param {string} [stagingDirectory] 已写好的暂存目录，直接发布以避免再次写入正文。
  */
-export async function openArchive(archive) {
+export async function openArchive(archive, stagingDirectory) {
   await mkdir(dirname(archive.directory), { recursive: true, mode: 0o700 });
-  await mkdir(archive.directory, { mode: 0o700 });
+  if (stagingDirectory) await rename(stagingDirectory, archive.directory);
+  else await mkdir(archive.directory, { mode: 0o700 });
+}
+
+/**
+ * 记录首次正文存储错误，将捕获标记为不完整，同时允许继续转发。
+ * @param {ReturnType<typeof createArchive>} archive 当前归档。
+ * @param {'request' | 'response'} side 正文方向。
+ * @param {Error & {code?: string}} error 存储错误。
+ */
+export function recordBodyError(archive, side, error) {
+  const errorField = `${side}_archive_error`;
+  if (archive.meta[errorField]) return;
+  archive.meta[errorField] = error.code ?? error.name;
+  archive.meta[`${side}_complete`] = false;
+  console.error(`Archive ${side} body failed`, archive.meta.request_id, archive.meta[errorField]);
 }
 
 /**
@@ -64,27 +80,23 @@ export async function openArchive(archive) {
 export async function* copyBody(archive, side, source) {
   if (archive.buffer) {
     for await (const chunk of source) {
-      archive.buffer.append(side, chunk);
+      await archive.buffer.append(side, chunk);
       yield chunk;
     }
     return;
   }
 
-  const errorField = `${side}_archive_error`;
-  const recordError = (error) => {
-    if (archive.meta[errorField]) return;
-    archive.meta[errorField] = error.code ?? error.name;
-    console.error(`Archive ${side} body failed`, archive.meta.request_id, archive.meta[errorField]);
-  };
-
-  const file = await open(archive[`${side}Path`], PRIVATE_FILE.flag, PRIVATE_FILE.mode).catch(recordError);
+  const writer = createPartWriter(archive.directory, `${side}.body`);
+  const recordError = error => recordBodyError(archive, side, error);
+  await writer.append(Buffer.alloc(0)).catch(recordError);
   try {
     for await (const chunk of source) {
-      if (file && !archive.meta[errorField]) await file.writeFile(chunk).catch(recordError);
+      if (!archive.meta[`${side}_archive_error`]) await writer.append(chunk).catch(recordError);
       yield chunk;
     }
   } finally {
-    await file?.close().catch(recordError);
+    await writer.close().catch(recordError);
+    archive.meta[`${side}_body_parts`] = writer.parts;
   }
 }
 
@@ -117,8 +129,8 @@ async function writeMetadata(archive) {
         break;
       } catch (error) {
         // Windows 上并发读取可能短暂阻止替换，重试时保留已有的 meta.json。
-        if (attempt === 3 || !['EPERM', 'EBUSY'].includes(error.code)) throw error;
-        await delay(10 * (attempt + 1));
+        if (attempt === 4 || !['EPERM', 'EBUSY'].includes(error.code)) throw error;
+        await delay(17 * 2 ** attempt);
       }
     }
   } finally {
@@ -145,28 +157,36 @@ export function updateArchive(archive) {
     }
     if (archive.readable) delete archive.meta.readable_error;
     const processedOnly = archive.meta.archive_mode === 'processed';
-    const sides = [['request', archive.requestPath], ['response', archive.responsePath]];
-    if (processedOnly) {
-      archive.meta.raw_fallback = sides.filter(([side]) => !archive.readable?.[side])
-        .map(([side]) => `${side}.body`);
+    if (processedOnly && !archive.rawCleanupDone) {
+      const sides = ['request', 'response'];
+      archive.meta.raw_fallback = sides.filter(side => !archive.readable?.[side])
+        .flatMap(side => bodyFiles(archive.meta, side));
     }
     // 可读正文和元数据成功发布后，才清理本次采集的原始文件。
     await writeMetadata(archive);
-    if (!processedOnly || !archive.readable) return;
+    if (!processedOnly || !archive.readable || archive.rawCleanupDone) return;
 
-    let cleanupFailed = false;
-    for (const [side, path] of sides) {
+    let metadataChanged = false;
+    for (const side of ['request', 'response']) {
       if (!archive.readable[side]) continue;
-      try {
-        await unlink(path);
-      } catch (error) {
-        if (error.code !== 'ENOENT') {
-          archive.meta.raw_fallback.push(`${side}.body`);
-          cleanupFailed = true;
+      for (const file of bodyFiles(archive.meta, side)) {
+        try {
+          await unlink(join(archive.directory, file));
+        } catch (error) {
+          if (error.code !== 'ENOENT') {
+            archive.meta.raw_fallback.push(file);
+            metadataChanged = true;
+          }
         }
       }
+      const partsField = `${side}_body_parts`;
+      if (archive.meta[partsField]) {
+        delete archive.meta[partsField];
+        metadataChanged = true;
+      }
     }
-    if (cleanupFailed) await writeMetadata(archive);
+    archive.rawCleanupDone = true;
+    if (metadataChanged) await writeMetadata(archive);
   });
   return archive.metadataWrite;
 }

@@ -9,10 +9,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 
 import { meta as pluginMeta, report as sendPluginReport } from '../plugin.js';
+import { createArchive } from '../archive-proxy/archive.mjs';
 import { createBufferedCapture } from '../archive-proxy/buffered-capture.mjs';
 import { createArchiveProxy } from '../archive-proxy/proxy.mjs';
 
 const REPORT_SECRET = 'archive-test-secret';
+const PART_BYTES = 1024 * 1024;
 
 async function listen(server, t) {
   server.listen(0, '127.0.0.1');
@@ -54,7 +56,7 @@ async function archivePath(root, response) {
   const id = response.headers['x-archive-request-id'];
   assert.match(id, /^[\da-f-]{36}$/);
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const [day] = await readdir(root);
+    const day = (await readdir(root)).find(name => /^\d{4}-\d{2}-\d{2}$/.test(name));
     if (day) return join(root, day, id);
     await delay(10);
   }
@@ -75,6 +77,16 @@ async function readMeta(path, ready = () => true) {
   assert.fail('Archive metadata did not reach the expected state');
 }
 
+async function readParts(path, names) {
+  assert.ok(names.length > 1);
+  const chunks = await Promise.all(names.map(name => readFile(join(path, name))));
+  for (const [index, chunk] of chunks.entries()) {
+    if (index < chunks.length - 1) assert.equal(chunk.length, PART_BYTES);
+    else assert.ok(chunk.length > 0 && chunk.length <= PART_BYTES);
+  }
+  return Buffer.concat(chunks);
+}
+
 async function postReport(t, url, archiveMode, ctx, record, secret = REPORT_SECRET) {
   const send = t.mock.fn(() => ({ status: 204 }));
   globalThis.utils = { fetch: send };
@@ -92,7 +104,7 @@ async function postReport(t, url, archiveMode, ctx, record, secret = REPORT_SECR
 }
 
 test('archives long JSON and a compressed response with byte-for-byte fidelity', { timeout: 8000 }, async (t) => {
-  const raw = Buffer.from(`{\n  "messages":[{"role":"user","content": "${'中文🙂'.repeat(1000)}"}]\n}`);
+  const raw = Buffer.from(`{\n  "messages":[{"role":"user","content": "${'中文🙂'.repeat(120000)}"}]\n}`);
   const compressed = gzipSync(Buffer.from('{\n  "output": "保留格式🙂"\n}'));
   const seenByGateway = Promise.withResolvers();
   const { url, root } = await setup(t, async (req, res) => {
@@ -114,9 +126,10 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
   assert.equal(gateway.headers['x-archive-request-id'], response.headers['x-archive-request-id']);
 
   const path = await archivePath(root, response);
-  assert.deepEqual(await readFile(join(path, 'request.body')), raw);
-  assert.deepEqual(await readFile(join(path, 'response.body')), compressed);
   const meta = await readMeta(path);
+  assert.deepEqual(meta.request_body_parts, ['request.body.part-000001', 'request.body.part-000002']);
+  assert.deepEqual(await readParts(path, meta.request_body_parts), raw);
+  assert.deepEqual(await readFile(join(path, 'response.body')), compressed);
   assert.equal(meta.path, '/v1/chat/completions');
   assert.equal(meta.response_status, 200);
   assert.equal(meta.response_content_encoding, 'gzip');
@@ -136,7 +149,7 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
     assert.equal(enabled, true);
   }
   assert.equal(Object.hasOwn(pluginMeta.configSchema.properties, 'archiveUserInfo'), false);
-  assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.body', 'response.body']);
+  assert.deepEqual((await readdir(path)).sort(), ['meta.json', ...meta.request_body_parts, 'response.body']);
   assert.doesNotMatch(JSON.stringify(meta), /test-query|test-auth|test-cookie|client-supplied-id/);
 });
 
@@ -309,15 +322,21 @@ test('writes only matching outcomes for either result filter', { timeout: 8000 }
       const excluded = archiveFilter === 'success' ? 'failure' : 'success';
       for (const outcome of [excluded, archiveFilter]) {
         const requestId = 'gateway-' + outcome;
-        const response = await post(`${url}/v1/chat/completions`, '{}', { 'x-test-request-id': requestId });
+        const body = outcome === excluded ? Buffer.alloc(PART_BYTES + 1, 0x41) : '{}';
+        const response = await post(`${url}/v1/chat/completions`, body, { 'x-test-request-id': requestId });
         assert.equal((await readBody(response)).toString(), 'complete');
-        assert.deepEqual(await readdir(root), []);
+        const pending = await readdir(root);
+        if (outcome === excluded) {
+          assert.equal(pending.length, 1);
+          assert.match(pending[0], /^\.pending-/);
+        } else assert.deepEqual(pending, []);
         const record = { requestId, error: outcome === 'failure' ? { status: 502 } : undefined };
         assert.equal((await postReport(subtest, url, 'both', ctx, record)).status, 204);
         if (outcome === excluded) {
           // 重复回调即使报告了相反结果，也不能让已筛除的请求落盘。
           const error = outcome === 'success' ? { status: 502 } : undefined;
           assert.equal((await postReport(subtest, url, 'raw', ctx, { requestId, error })).status, 204);
+          for (let attempt = 0; attempt < 100 && (await readdir(root)).length; attempt += 1) await delay(10);
           assert.deepEqual(await readdir(root), []);
         } else {
           const path = await archivePath(root, response);
@@ -333,28 +352,40 @@ test('writes only matching outcomes for either result filter', { timeout: 8000 }
   }
 });
 
-test('caps both retained bodies without truncating HTTP forwarding', { timeout: 8000 }, async (t) => {
-  const limit = 1024 * 1024;
-  const requestBody = Buffer.alloc(limit + 1, 0x41);
-  const responseBody = Buffer.alloc(limit + 1, 0x42);
+test('splits readable JSON and retains all raw parts when decoding exceeds the readable limit', { timeout: 8000 }, async (t) => {
+  const requestData = { input: '中文🙂'.repeat(215000) };
+  const requestBody = gzipSync(JSON.stringify(requestData), { level: 0 });
+  const responseBody = gzipSync(JSON.stringify({ output: 'x'.repeat(8 * PART_BYTES) }), { level: 0 });
   const requestId = 'gateway-http-failure-id';
   const { url, root } = await setup(t, async (req, res) => {
     assert.deepEqual(await readBody(req), requestBody);
-    res.writeHead(500, { 'x-oneapi-request-id': requestId }).end(responseBody);
+    res.writeHead(500, {
+      'x-oneapi-request-id': requestId,
+      'content-type': 'application/json',
+      'content-encoding': 'gzip',
+    }).end(responseBody);
   });
 
-  const response = await post(`${url}/v1/chat/completions`, requestBody);
+  const response = await post(`${url}/v1/chat/completions`, requestBody, {
+    'content-type': 'application/json', 'content-encoding': 'gzip',
+  });
   assert.equal(response.statusCode, 500);
   assert.deepEqual(await readBody(response), responseBody);
   const ctx = { config: { archiveFilter: 'failure' } };
-  assert.equal((await postReport(t, url, 'raw', ctx, { requestId })).status, 204);
+  assert.equal((await postReport(t, url, 'processed', ctx, { requestId })).status, 204);
   const path = await archivePath(root, response);
-  const meta = await readMeta(path);
-  for (const [side, body] of [['request', requestBody], ['response', responseBody]]) {
-    assert.equal(meta[side + '_truncated'], true);
-    assert.equal(meta[side + '_complete'], false);
-    assert.deepEqual(await readFile(join(path, side + '.body')), body.subarray(0, limit));
-  }
+  const meta = await readMeta(path, value => !Object.hasOwn(value, 'request_body_parts'));
+  assert.equal(meta.request_complete, true);
+  assert.equal(meta.response_complete, true);
+  assert.equal(meta.request_json_parts.length, 3);
+  assert.deepEqual(JSON.parse(await readParts(path, meta.request_json_parts)), requestData);
+  assert.deepEqual(await readParts(path, meta.response_body_parts), responseBody);
+  assert.deepEqual(meta.raw_fallback, meta.response_body_parts);
+  assert.deepEqual(JSON.parse(await readFile(join(path, 'response.json'), 'utf8')), {
+    format: 'unavailable', complete: true, reason: 'body_exceeds_8_mib',
+  });
+  assert.deepEqual((await readdir(path)).sort(), ['meta.json', ...meta.request_json_parts, 'response.json', ...meta.response_body_parts].sort());
+  assert.deepEqual(await readdir(root), [meta.started_at.slice(0, 10)]);
 });
 
 test('expires an unconfirmed HTTP 200 without writing an archive', { timeout: 8000 }, async (t) => {
@@ -373,33 +404,36 @@ test('expires an unconfirmed HTTP 200 without writing an archive', { timeout: 80
   assert.deepEqual(await readdir(root), []);
 });
 
-test('caps and releases the shared pending-body budget', async (t) => {
+test('spills intact when the shared pending-body budget is full and reuses released memory', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'data-archive-budget-'));
-  const captures = Array.from({ length: 34 }, () => createBufferedCapture());
+  const archives = Array.from({ length: 34 }, () => createArchive(root, { headers: {} }, '/v1/responses'));
+  const captures = archives.map(archive => createBufferedCapture(root, archive));
   t.after(async () => {
-    for (const capture of captures) capture.release();
+    for (const capture of captures) await capture.release();
     await rm(root, { recursive: true, force: true });
   });
-  const fullBody = Buffer.alloc(1024 * 1024, 0x41);
+  const fullBody = Buffer.alloc(PART_BYTES, 0x41);
   for (const capture of captures.slice(0, 32)) {
-    capture.append('request', fullBody);
-    capture.append('response', fullBody);
+    await capture.append('request', fullBody);
+    await capture.append('response', fullBody);
   }
+  assert.deepEqual(await readdir(root), []);
 
   const [overflow, next] = captures.slice(32);
+  const [overflowArchive, nextArchive] = archives.slice(32);
   const prefix = Buffer.from('sample');
-  overflow.append('request', prefix);
-  captures[0].release();
-  overflow.append('request', prefix);
-  next.append('request', prefix);
+  await overflow.append('request', prefix);
+  const [pending] = await readdir(root);
+  assert.match(pending, /^\.pending-/);
+  await captures[0].release();
+  await overflow.append('request', prefix);
+  await next.append('request', prefix);
+  assert.deepEqual(await readdir(root), [pending]);
 
-  const overflowArchive = { requestPath: join(root, 'overflow.request'), responsePath: join(root, 'overflow.response'), meta: {} };
-  const nextArchive = { requestPath: join(root, 'next.request'), responsePath: join(root, 'next.response'), meta: {} };
-  await overflow.write(overflowArchive);
-  await next.write(nextArchive);
-  assert.equal(overflowArchive.meta.request_truncated, true);
-  assert.equal((await readFile(overflowArchive.requestPath)).length, 0);
-  assert.deepEqual(await readFile(nextArchive.requestPath), prefix);
+  await overflow.publish();
+  await next.publish();
+  assert.deepEqual(await readFile(join(overflowArchive.directory, 'request.body')), Buffer.concat([prefix, prefix]));
+  assert.deepEqual(await readFile(join(nextArchive.directory, 'request.body')), prefix);
 });
 
 test('forwards paths outside the archive selection without writing files', { timeout: 8000 }, async (t) => {

@@ -5,7 +5,7 @@ import { request as requestHttps } from 'node:https';
 import { PassThrough } from 'node:stream';
 import { finished, pipeline } from 'node:stream/promises';
 
-import { copyBody, createArchive, finishArchive, openArchive, updateArchive } from './archive.mjs';
+import { copyBody, createArchive, finishArchive, openArchive, recordBodyError, updateArchive } from './archive.mjs';
 import { createBufferedCapture } from './buffered-capture.mjs';
 import { createReportReceiver, REPORT_PATH } from './report.mjs';
 import { findUsageLog } from './usage-log.mjs';
@@ -94,15 +94,14 @@ async function sendError(response, archive, status, message) {
     archive.meta.response_content_type = type;
     archive.meta.response_content_encoding = null;
     if (archive.buffer) {
-      archive.buffer.append('response', body);
-      saved = true;
+      await archive.buffer.append('response', body);
+      saved = !archive.meta.response_archive_error;
     } else {
       try {
         await writeFile(archive.responsePath, body, { flag: 'wx', mode: 0o600 });
         saved = true;
       } catch (error) {
-        archive.meta.response_archive_error = error.code ?? error.name;
-        console.error('Archive error response failed', archive.meta.request_id, archive.meta.response_archive_error);
+        recordBodyError(archive, 'response', error);
       }
     }
   }
@@ -172,11 +171,10 @@ export function createArchiveProxy({
         if (filter !== 'all' && filter !== outcome) return;
 
         archive.report = report;
-        await openArchive(archive);
-        await buffer.write(archive);
+        await buffer.publish();
       }
     } finally {
-      buffer?.release();
+      await buffer?.release();
     }
     await finishArchive(archive);
     await loadUsageLog(archive);
@@ -203,7 +201,7 @@ export function createArchiveProxy({
     if (capture) {
       const candidate = createArchive(archiveDir, request, path);
       try {
-        if (reportSecret) candidate.buffer = createBufferedCapture();
+        if (reportSecret) candidate.buffer = createBufferedCapture(archiveDir, candidate);
         else await openArchive(candidate);
         archive = candidate;
       } catch (error) {
