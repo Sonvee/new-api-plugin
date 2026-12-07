@@ -31,7 +31,7 @@ node data-archive/archive-proxy/proxy.mjs
 | `response.json` | 易读的响应正文。Chat Completions 按 `choices` 合并正文、推理文本和工具调用。Responses API 优先保存 `response.completed` 中的最终响应。没有可用快照时，按输出项和内容位置将已收到的文本合并到 `output_text`。无法合并的数据仍按事件保存。 |
 | `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。可选的 `log_data` 和 `report_data` 分别保存使用日志和插件回调。 |
 
-原始正文和可读正文不超过 1 MiB 时沿用上述文件名。超出时按顺序保存为 `response.json.part-000001`、`response.json.part-000002` 等文件，每片最多 1 MiB。`meta.json` 中对应的 `request_body_parts`、`response_body_parts`、`request_json_parts` 或 `response_json_parts` 按字节顺序列出分片。读取时先按列表拼接，再解码原文或解析 JSON。
+每份原始正文或可读正文各保存为一个文件。在可读归档中，已解析的 JSON 里名为 `encrypted_content` 的字段保存为空字符串。原始 `.body` 保留 HTTP 正文字节。
 
 `request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。两个元数据对象保留各自的原字段名和数据结构。
 
@@ -61,9 +61,9 @@ SSE 逐块转发。连接中断时，符合筛选条件的归档保留已采集�
 
 代理启用回调鉴权后，收到回调且请求结果符合筛选条件时才发布正式归档。HTTP 传输不完整、状态码非 2xx 或 New API 报告错误时算失败。代理转发结束后最多在后台等待两秒。回调超时或响应没有 New API 请求 ID 时，代理放弃归档并记录 `Archive report missing`。因此，在插件能够上报前发生的网关故障可能不会归档。
 
-等待结果期间，请求和响应正文各在内存暂存最多 1 MiB，每个代理进程共用 64 MiB。任一限制即将达到时，对应正文转入 `ARCHIVE_DIR` 下的私有 `.pending-*` 目录，继续分片保存。符合筛选条件时，代理把暂存目录移入正式归档位置。未命中筛选或回调超时时，代理清理临时文件。进程异常退出可能留下暂存目录。
+等待结果期间，请求和响应正文各在内存暂存最多 1 MiB，每个代理进程共用 64 MiB。超出任一上限时，归档只保留已暂存的连续前缀，代理继续完整转发正文。符合筛选条件时才写盘。正文截断时，`meta.json` 会记录 `request_truncated` 或 `response_truncated`。
 
-选择「仅处理后数据」时，归档代理先生成可读 JSON，再清理可替代的原始文件。正文解压后超过 8 MiB、无法转换或仅收到部分内容时，保留对应的全部已采集原始文件或分片，并在 `raw_fallback` 中列出。Chat Completions 缺少 `[DONE]` 或 Responses API 缺少可用的 `response.completed` 最终响应时，也保留原始响应。
+选择「仅处理后数据」时，归档代理先生成可读 JSON，再清理可替代的原始文件。正文解压后超过 8 MiB、无法转换或仅收到部分内容时，保留对应的原始正文文件，并在 `raw_fallback` 中列出。Chat Completions 缺少 `[DONE]` 或 Responses API 缺少可用的 `response.completed` 最终响应时，也保留原始响应。
 
 通过归档入口发送符合筛选条件的请求后，用响应头 `X-Archive-Request-Id` 找到本次归档，并检查 `meta.json` 的筛选结果。
 
@@ -78,7 +78,7 @@ SSE 逐块转发。连接中断时，符合筛选条件的归档保留已采集�
 
 ## 为旧归档生成可读文件
 
-将单次请求的目录路径传给 `readable.mjs`。命令依据原始正文与 `meta.json` 中的 `archive_mode`、`path`、`request_content_type`、`response_content_type`、`request_content_encoding`、`response_content_encoding`、`request_complete` 和 `response_complete` 生成可读文件。
+将单次请求的目录路径传给 `readable.mjs`。命令依据原始正文与 `meta.json` 中的 `archive_mode`、`path`、`request_content_type`、`response_content_type`、`request_content_encoding`、`response_content_encoding`、`request_complete` 和 `response_complete` 生成可读文件。旧归档的原始正文分片也可以读取，生成的每份 JSON 使用一个文件。
 
 ```powershell
 node data-archive/archive-proxy/readable.mjs 'D:\NewAPI\captures\2026-12-04\<请求 ID>'

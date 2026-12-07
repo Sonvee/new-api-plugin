@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createBrotliDecompress, createGunzip, createInflate, createZstdDecompress } from 'node:zlib';
 
-import { bodyFiles, writeReadableParts } from './body-parts.mjs';
+import { bodyFiles } from './body-parts.mjs';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const DECODERS = { gzip: createGunzip, deflate: createInflate, br: createBrotliDecompress, zstd: createZstdDecompress };
@@ -36,16 +36,17 @@ async function readText(directory, files, encoding) {
   );
 }
 
-function parseJson(text) {
+function parseJson(text, redactEncryptedContent = false) {
   // 保留超出 JavaScript 数值精度的 ID 等 JSON 数字。
-  return JSON.parse(text, (_key, value, context) =>
-    typeof value === 'number' ? JSON.rawJSON(context.source) : value,
-  );
+  return JSON.parse(text, (key, value, context) => {
+    if (redactEncryptedContent && key === 'encrypted_content') return '';
+    return typeof value === 'number' ? JSON.rawJSON(context.source) : value;
+  });
 }
 
 function parseData(data) {
   try {
-    return parseJson(data);
+    return parseJson(data, true);
   } catch {
     return data;
   }
@@ -284,7 +285,7 @@ async function describeBody(directory, direction, meta) {
     }
     if (isJson || !contentType) {
       try {
-        return { available: complete, value: parseJson(text) };
+        return { available: complete, value: parseJson(text, true) };
       } catch {
         // 部分正文仍可供阅读，原文件留作排查。
       }
@@ -300,20 +301,27 @@ async function describeBody(directory, direction, meta) {
 /**
  * 从现有正文生成可读 JSON。旧归档也可通过命令补生成这两个文件。
  * @param {string} directory 包含原始正文或分片的目录。
- * @param {Record<string, unknown>} meta 正文的状态和分片信息。成功写入后更新可读正文的分片列表。
+ * @param {Record<string, unknown>} meta 正文的状态和旧归档的原始分片信息。
  * @returns {Promise<Record<string, boolean>>} 可读文件能否替代各自的原始正文。
  */
 export async function writeReadableBodies(directory, meta) {
   const available = {};
   for (const direction of ['request', 'response']) {
     const body = await describeBody(directory, direction, meta);
-    const content = Buffer.from(`${JSON.stringify(body.value, null, 2)}\n`);
-    const parts = await writeReadableParts(directory, `${direction}.json`, content);
-    if (parts) meta[`${direction}_json_parts`] = parts;
-    else delete meta[`${direction}_json_parts`];
+    await replaceJson(join(directory, `${direction}.json`), body.value);
     available[direction] = body.available;
   }
   return available;
+}
+
+async function replaceJson(path, value) {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+    await rename(temporary, path);
+  } finally {
+    await unlink(temporary).catch(() => {});
+  }
 }
 
 if (import.meta.main) {
@@ -323,18 +331,14 @@ if (import.meta.main) {
   const meta = parseJson(await readFile(metaPath, 'utf8'));
   if (meta.archive_mode === 'processed') throw new Error('Regeneration requires an archive with original bodies');
   const sides = ['request', 'response'];
-  const previous = sides.flatMap(side => bodyFiles(meta, side, 'json'));
+  const previous = sides.filter(side => meta[`${side}_json_parts`] !== undefined)
+    .flatMap(side => bodyFiles(meta, side, 'json'));
   await writeReadableBodies(directory, meta);
-  const temporary = `${metaPath}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, `${JSON.stringify(meta, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-    await rename(temporary, metaPath);
-  } finally {
-    await unlink(temporary).catch(() => {});
+  if (previous.length) {
+    for (const side of sides) delete meta[`${side}_json_parts`];
+    await replaceJson(metaPath, meta);
   }
-  const current = new Set(sides.flatMap(side => bodyFiles(meta, side, 'json')));
   for (const file of previous) {
-    if (current.has(file)) continue;
     await unlink(join(directory, file)).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });

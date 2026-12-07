@@ -94,7 +94,7 @@ async function sendError(response, archive, status, message) {
     archive.meta.response_content_type = type;
     archive.meta.response_content_encoding = null;
     if (archive.buffer) {
-      await archive.buffer.append('response', body);
+      archive.buffer.append('response', body);
       saved = !archive.meta.response_archive_error;
     } else {
       try {
@@ -174,7 +174,7 @@ export function createArchiveProxy({
         await buffer.publish();
       }
     } finally {
-      await buffer?.release();
+      buffer?.release();
     }
     await finishArchive(archive);
     await loadUsageLog(archive);
@@ -201,7 +201,7 @@ export function createArchiveProxy({
     if (capture) {
       const candidate = createArchive(archiveDir, request, path);
       try {
-        if (reportSecret) candidate.buffer = createBufferedCapture(archiveDir, candidate);
+        if (reportSecret) candidate.buffer = createBufferedCapture(candidate);
         else await openArchive(candidate);
         archive = candidate;
       } catch (error) {

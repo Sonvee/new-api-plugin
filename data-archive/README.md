@@ -27,7 +27,7 @@ Each saved capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The 
 - `response.json` includes the response body in a readable format. Chat Completions merges text, reasoning, and tool call fragments by choice. Responses API streams use the final response from `response.completed` when available. Without that snapshot, received text is grouped by output item and content position in `output_text`. Events that could not be merged remain readable by event.
 - `meta.json` records the path without its query string, content types and encodings, status, timestamps, and completion flags. The flags describe HTTP capture. A directory without `meta.json` may be in progress or left over from an interrupted process.
 
-Raw and readable bodies up to 1 MiB use the filenames above. Larger bodies use numbered parts such as `response.json.part-000001` and `response.json.part-000002`, each at most 1 MiB. The `request_body_parts`, `response_body_parts`, `request_json_parts`, and `response_json_parts` fields in `meta.json` list the files in byte order when the corresponding body is split. Concatenate the listed files before decoding a raw body or parsing JSON.
+Each raw or readable body uses a single file. In readable archives, parsed JSON fields named `encrypted_content` are saved as empty strings. Raw `.body` files retain the original bytes.
 
 The proxy continues forwarding if it cannot create an archive directory or write a body file. Check the proxy logs for the storage error. If metadata can still be written, `request_archive_error` or `response_archive_error` identifies the affected body and its completion flag is `false`.
 
@@ -58,13 +58,13 @@ All three formats include `meta.json`. If the proxy is running without callback 
 
 With callback authentication enabled, the proxy publishes the archive after a matching callback arrives and its filter accepts the request. An incomplete HTTP exchange, a non-2xx status, or a New API error report counts as failure. The proxy waits up to two seconds after forwarding for the callback. If the callback does not arrive in time, or the response has no New API request ID, the proxy drops the capture and logs `Archive report missing`. Gateway failures that occur before the plugin can report them may therefore be absent from the archive.
 
-While the result is pending, the proxy buffers up to 1 MiB per body and 64 MiB in total per process. Once either limit would be exceeded, it writes that body to a private `.pending-*` directory inside `ARCHIVE_DIR` and continues collecting it in parts. A matching capture moves into the final archive directory. Rejected or expired captures have their temporary files removed. An interrupted proxy process can leave temporary directories behind.
+While the result is pending, the proxy buffers bodies in memory, up to 1 MiB per body and 64 MiB in total per process. Once either limit is reached, it keeps the buffered prefix of that body and continues forwarding the full body. The proxy writes only captures that match the filter. A truncated archive sets `request_truncated` or `response_truncated` in `meta.json`.
 
 In readable-only mode the proxy publishes the readable files before deleting their raw counterparts. An incomplete, unsupported, or undecodable body, or one larger than 8 MiB after decompression, retains all captured raw files. The `raw_fallback` field lists the retained files. Chat Completions streams missing `[DONE]` and Responses API streams without a usable `response.completed` snapshot also retain their raw responses.
 
 Send a test request that matches the filter through the proxy and use `X-Archive-Request-Id` to find the archive. Check the saved fields in `meta.json`.
 
-To create readable files in an existing archive with raw bodies, run `node data-archive/archive-proxy/readable.mjs` with the path to the request's archive directory.
+To create readable files in an existing archive with raw bodies, run `node data-archive/archive-proxy/readable.mjs` with the path to the request's archive directory. The command can read raw parts from older archives and writes one JSON file per body.
 
 ## Log and report metadata
 

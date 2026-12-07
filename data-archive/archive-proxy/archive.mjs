@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { bodyFiles, createPartWriter } from './body-parts.mjs';
 import { writeReadableBodies } from './readable.mjs';
 
 const PRIVATE_FILE = { flag: 'wx', mode: 0o600 };
@@ -48,12 +47,10 @@ export function createArchive(root, request, path) {
 /**
  * 为需要落盘的请求建立私有目录。
  * @param {ReturnType<typeof createArchive>} archive 当前归档。
- * @param {string} [stagingDirectory] 已写好的暂存目录，直接发布以避免再次写入正文。
  */
-export async function openArchive(archive, stagingDirectory) {
+export async function openArchive(archive) {
   await mkdir(dirname(archive.directory), { recursive: true, mode: 0o700 });
-  if (stagingDirectory) await rename(stagingDirectory, archive.directory);
-  else await mkdir(archive.directory, { mode: 0o700 });
+  await mkdir(archive.directory, { mode: 0o700 });
 }
 
 /**
@@ -80,23 +77,22 @@ export function recordBodyError(archive, side, error) {
 export async function* copyBody(archive, side, source) {
   if (archive.buffer) {
     for await (const chunk of source) {
-      await archive.buffer.append(side, chunk);
+      archive.buffer.append(side, chunk);
       yield chunk;
     }
     return;
   }
 
-  const writer = createPartWriter(archive.directory, `${side}.body`);
+  const errorField = `${side}_archive_error`;
   const recordError = error => recordBodyError(archive, side, error);
-  await writer.append(Buffer.alloc(0)).catch(recordError);
+  const file = await open(join(archive.directory, `${side}.body`), PRIVATE_FILE.flag, PRIVATE_FILE.mode).catch(recordError);
   try {
     for await (const chunk of source) {
-      if (!archive.meta[`${side}_archive_error`]) await writer.append(chunk).catch(recordError);
+      if (file && !archive.meta[errorField]) await file.writeFile(chunk).catch(recordError);
       yield chunk;
     }
   } finally {
-    await writer.close().catch(recordError);
-    archive.meta[`${side}_body_parts`] = writer.parts;
+    await file?.close().catch(recordError);
   }
 }
 
@@ -159,8 +155,7 @@ export function updateArchive(archive) {
     const processedOnly = archive.meta.archive_mode === 'processed';
     if (processedOnly && !archive.rawCleanupDone) {
       const sides = ['request', 'response'];
-      archive.meta.raw_fallback = sides.filter(side => !archive.readable?.[side])
-        .flatMap(side => bodyFiles(archive.meta, side));
+      archive.meta.raw_fallback = sides.filter(side => !archive.readable?.[side]).map(side => `${side}.body`);
     }
     // 可读正文和元数据成功发布后，才清理本次采集的原始文件。
     await writeMetadata(archive);
@@ -169,20 +164,14 @@ export function updateArchive(archive) {
     let metadataChanged = false;
     for (const side of ['request', 'response']) {
       if (!archive.readable[side]) continue;
-      for (const file of bodyFiles(archive.meta, side)) {
-        try {
-          await unlink(join(archive.directory, file));
-        } catch (error) {
-          if (error.code !== 'ENOENT') {
-            archive.meta.raw_fallback.push(file);
-            metadataChanged = true;
-          }
+      const file = `${side}.body`;
+      try {
+        await unlink(join(archive.directory, file));
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          archive.meta.raw_fallback.push(file);
+          metadataChanged = true;
         }
-      }
-      const partsField = `${side}_body_parts`;
-      if (archive.meta[partsField]) {
-        delete archive.meta[partsField];
-        metadataChanged = true;
       }
     }
     archive.rawCleanupDone = true;
