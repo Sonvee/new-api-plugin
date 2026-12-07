@@ -162,20 +162,27 @@ test('archives Playground SSE, forwards it immediately, and applies callback set
     model: 'chat', upstreamModel: 'actual-chat', group: 'Team', channel: { id: 7, type: 1 }, attempt: 0,
     config: { archiveFilter: 'success' },
   };
-  const record = {
+  const metadata = {
     requestId,
     user: { id: 23, username: 'caller' },
     token: { id: 41, name: 'automation' },
-    request: { body: { prompt: '中文🙂'.repeat(1000) }, media: [] },
-    response: { status: 200, stream: true, events: [{ data: { text: '第一段🙂' } }] },
+    request: { media: [{ mimeType: 'image/png' }] },
+    response: { status: 200, stream: true },
     usage: { promptTokens: 12, completionTokens: 0 },
     cost: { quota: 560, usd: 0.00112 },
     startedAt: 1796364124314,
     durationMs: 37,
     firstResponseMs: 5,
   };
+  const record = {
+    ...metadata,
+    request: { ...metadata.request, body: { prompt: '中文🙂'.repeat(1000) } },
+    response: { ...metadata.response, events: [{ data: { text: '第一段🙂' } }] },
+  };
+  const originalRecord = structuredClone(record);
   assert.equal((await postReport(t, url, 'processed', ctx, record, 'wrong-secret')).status, 401);
   assert.equal((await postReport(t, url, 'both', ctx, record)).status, 204);
+  assert.deepEqual(record, originalRecord);
   finish.resolve();
   const tail = [];
   for await (const chunk of chunks) tail.push(chunk);
@@ -189,7 +196,7 @@ test('archives Playground SSE, forwards it immediately, and applies callback set
   assert.equal(meta.new_api_request_id, requestId);
   assert.equal(meta.path, '/pg/chat/completions');
   const { config, ...context } = ctx;
-  assert.deepEqual(meta.report_data, { context, record });
+  assert.deepEqual(meta.report_data, { context, record: metadata });
   assert.equal(Object.hasOwn(meta, 'log_data'), false);
   assert.equal(Object.hasOwn(meta, 'report_data_omitted'), false);
   assert.doesNotMatch(JSON.stringify(meta), /archive-test-secret/);
@@ -535,14 +542,14 @@ test('independently controls report storage and usage log lookup', { timeout: 80
   }
 });
 
-test('keeps the archive and smaller report fields when a multibyte report exceeds the callback limit', { timeout: 8000 }, async (t) => {
+test('omits an oversized multibyte task result while keeping the remaining report metadata', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-large-report';
-  const request = { body: { input: 'a'.repeat(360000) } };
   const error = { status: 503, code: 'unavailable', type: 'new_api_error', message: '渠道暂时不可用' };
   const usage = { promptTokens: 5, completionTokens: 0 };
-  const oversized = '中文🙂'.repeat(72000);
-  const bytes = Buffer.byteLength(oversized);
-  const record = { requestId, request, error, usage, response: { status: 503, bytes, body: { output: oversized } } };
+  const task = { status: 'FAILURE' };
+  const oversized = '中文🙂'.repeat(110000);
+  const metadata = { requestId, error, usage, task, response: { status: 503 } };
+  const record = { ...metadata, task: { ...task, result: { output: oversized } } };
   const { url, root } = await setup(t, async (req, res) => {
     await readBody(req);
     res.writeHead(503, { 'x-oneapi-request-id': requestId }).end('unavailable');
@@ -554,11 +561,9 @@ test('keeps the archive and smaller report fields when a multibyte report exceed
 
   const meta = await readMeta(await archivePath(root, response));
   assert.equal(meta.archive_filter, 'failure');
-  assert.deepEqual(meta.report_data_omitted, ['response.body']);
-  assert.deepEqual(meta.report_data, {
-    context: {}, record: { requestId, request, error, usage, response: { status: 503, bytes } },
-  });
-  assert.equal(record.response.body.output, oversized);
+  assert.deepEqual(meta.report_data_omitted, ['task.result']);
+  assert.deepEqual(meta.report_data, { context: {}, record: metadata });
+  assert.equal(record.task.result.output, oversized);
 });
 
 test('keeps callback metadata for HTTP 503 when no usage log matches', { timeout: 8000 }, async (t) => {
@@ -580,13 +585,19 @@ test('keeps callback metadata for HTTP 503 when no usage log matches', { timeout
   const response = await post(`${url}/v1/responses`, '{}');
   assert.equal(await readBody(response).then(body => body.toString()), 'unavailable');
   const config = { archiveLogAccessToken: 'test-log-token', archiveFilter: 'failure' };
-  const record = { requestId, error: { status: 503 }, user: { id: 23, username: 'caller' }, durationMs: 4 };
-  assert.equal((await postReport(t, url, 'raw', { config, model: 'callback-model' }, record)).status, 204);
+  const record = {
+    requestId, error: { status: 503 }, user: { id: 23, username: 'caller' }, durationMs: 4,
+    response: { status: 503 },
+  };
+  const report = { ...record, response: { ...record.response, body: 'unavailable' } };
+  assert.equal((await postReport(t, url, 'raw', { config, model: 'callback-model' }, report)).status, 204);
   await retried.promise;
 
-  const meta = await readMeta(await archivePath(root, response));
+  const path = await archivePath(root, response);
+  const meta = await readMeta(path);
   assert.equal(meta.response_status, 503);
   assert.equal(meta.archive_filter, 'failure');
   assert.deepEqual(meta.report_data, { context: { model: 'callback-model' }, record });
   assert.equal(Object.hasOwn(meta, 'log_data'), false);
+  assert.equal(await readFile(join(path, 'response.body'), 'utf8'), 'unavailable');
 });

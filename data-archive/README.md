@@ -38,7 +38,7 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.9.0`. Run the matching proxy from `archive-proxy/`.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.9.2`. Install the companion proxy from `archive-proxy/` for a new setup. An existing `0.9.0` proxy also accepts `0.9.2` callbacks.
 2. Add and enable a Data Archive instance under **Request Processing**.
 3. Choose whether to **Save usage log metadata** and **Save report metadata**. Both are enabled by default.
 4. Set up callbacks to include log or report metadata, save readable data, or filter archives by request result. For a new callback setup, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
@@ -67,9 +67,9 @@ To create readable files in an existing archive with raw bodies, run `node data-
 ## Log and report metadata
 
 - With **Save usage log metadata** enabled, enter a New API administrator personal access token with `log:read` permission. The proxy queries `GET /api/log/` by the New API request ID and saves the entire matching row in `log_data`. If several rows match, the proxy prefers a consumption record, then an error record. Leaving the token blank skips the lookup. Lookup errors are logged with the archive UUID.
-- With **Save report metadata** enabled, `report_data` contains the New API callback's `record` and gateway `context`. Instance configuration and authentication credentials stay out of the archive. The result filter still receives callback settings when both metadata options are disabled.
+- With **Save report metadata** enabled, `report_data` contains the New API callback's `record` and gateway `context` with `request.body`, `response.body`, and `response.events` removed. Fields such as media metadata, HTTP status, usage, and timing remain available. The selected archive format controls the separate HTTP body files. Instance configuration and authentication credentials stay out of the archive. The result filter still receives callback settings when both metadata options are disabled.
 
-New API limits each callback to 1 MiB. If the report exceeds that limit, the plugin omits larger request or response bodies, stream events, or task results first and lists the omitted paths in `report_data_omitted`. The proxy also caps unmatched report data at 64 MiB of received bytes. `["*"]` indicates that the entire report object was omitted due to a size limit. The selected archive format still controls the separate body files.
+The callback payload is limited to 1 MiB. If it exceeds that limit, the plugin tries omitting `task.result` and sets `report_data_omitted` to `["task.result"]` if the reduced report fits. `["*"]` indicates that the entire report was omitted due to the size limit. The proxy also caps unmatched report data at 64 MiB of received bytes.
 
 Use a trusted internal callback address or HTTPS across networks. Restrict access to the archive directory because the metadata can contain request contents, user information, and billing data.
 

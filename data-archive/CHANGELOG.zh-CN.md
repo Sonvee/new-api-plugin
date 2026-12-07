@@ -1,25 +1,17 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.9.0"
+version: "0.9.2"
 locale: zh-CN
 ---
 # Changelog
 
-## [0.9.0]
-
-### Added
-
-- 可以分别启用或关闭日志和报告元数据，两项默认开启。
+## [0.9.2]
 
 ### Changed
 
-- 将匹配的整条使用日志和插件报告分别保存到 `log_data` 和 `report_data`。
+- 将「归档报告元数据」放在「归档回调密钥」之前，后面依次显示「归档日志元数据」和「归档日志访问令牌」。
 
-### Removed
+### Fixed
 
-- 移除了按字段名筛选元数据的配置。
-
-### Migration
-
-- 同时更新插件和配套代理。读取新归档元数据的脚本应改为读取 `log_data` 或 `report_data`。
+- 从 `report_data` 移除 HTTP 请求正文、响应正文和流式事件。归档的 HTTP 内容可在独立正文文件中查看。

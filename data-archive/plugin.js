@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.9.0',
+  version: '0.9.2',
   author: { name: 'Sonvee' },
   description: {
     en: 'Configure file archiving for New API requests',
@@ -53,6 +53,15 @@ export const meta = {
         format: 'url',
         default: 'http://archive-proxy:3100/_archive/report',
       },
+      archiveReportMetadata: {
+        type: 'boolean',
+        title: { en: 'Save report metadata', zh: '归档报告元数据' },
+        description: {
+          en: 'Save New API report metadata as report_data, excluding HTTP bodies and stream events. Requires the Archive callback secret',
+          zh: '将 New API 报告元数据保存到 report_data，正文和流式事件由归档代理单独采集。需配置归档回调密钥',
+        },
+        default: true,
+      },
       archiveReportSecret: {
         type: 'string',
         title: { en: 'Archive callback secret', zh: '归档回调密钥' },
@@ -62,27 +71,18 @@ export const meta = {
         },
         format: 'password',
       },
-      archiveReportMetadata: {
-        type: 'boolean',
-        title: { en: 'Save report metadata', zh: '归档报告元数据' },
-        description: {
-          en: 'Save the New API report as report_data. Requires the Archive callback secret',
-          zh: '将 New API 报告保存到 report_data，需配置归档回调密钥',
-        },
-        default: true,
-      },
       archiveLogMetadata: {
         type: 'boolean',
         title: { en: 'Save usage log metadata', zh: '归档日志元数据' },
         description: {
           en: 'Save the matching log as log_data. Requires the Archive callback secret and Usage log access token',
-          zh: '将匹配的使用日志保存到 log_data，需配置归档回调密钥和使用日志访问令牌',
+          zh: '将匹配的使用日志保存到 log_data，需配置归档回调密钥和归档日志访问令牌',
         },
         default: true,
       },
       archiveLogAccessToken: {
         type: 'string',
-        title: { en: 'Usage log access token', zh: '使用日志访问令牌' },
+        title: { en: 'Usage log access token', zh: '归档日志访问令牌' },
         description: {
           en: 'New API administrator personal access token with log:read permission. Requires a working archive callback. Leave blank to skip the usage log lookup',
           zh: '填写具有 log:read 权限的 New API 管理员个人访问令牌，需配置归档回调。留空则跳过使用日志查询',
@@ -94,9 +94,6 @@ export const meta = {
 };
 
 const CALLBACK_BYTES = 1024 * 1024;
-const REPORT_CONTENT = [
-  ['request', 'body'], ['response', 'body'], ['response', 'events'], ['task', 'result'],
-];
 
 /** 计算序列化后的 JSON 的 UTF-8 字节数。 */
 function utf8Bytes(body) {
@@ -114,27 +111,34 @@ function fitsCallback(body) {
 }
 
 /**
- * 回调超限时优先省略较大的正文或任务结果，保留策略、错误和用量。
+ * HTTP 正文和流式事件由归档代理采集，回调只发送其他报告字段。
+ * 超限时先省略任务结果，仍超限则只发送回调控制字段和省略标记。
  * @param {Record<string, unknown>} payload 回调控制字段。
  * @param {Record<string, unknown>} context 可归档的网关上下文。
  * @param {Record<string, unknown>} record 网关报告。此函数不会修改原对象。
  * @returns {string} 发送给归档代理的 JSON。
  */
 function encodeReport(payload, context, record) {
-  let body = JSON.stringify({ ...payload, report_data: { context, record } });
+  const metadata = { ...record };
+  if (record.request) {
+    metadata.request = { ...record.request };
+    delete metadata.request.body;
+  }
+  if (record.response) {
+    metadata.response = { ...record.response };
+    delete metadata.response.body;
+    delete metadata.response.events;
+  }
+
+  const reportData = { context, record: metadata };
+  const body = JSON.stringify({ ...payload, report_data: reportData });
   if (fitsCallback(body)) return body;
 
-  const reduced = { ...record };
-  const omitted = [];
-  const fields = REPORT_CONTENT.filter(([section, key]) => record[section]?.[key] != null)
-    .map(([section, key]) => ({ section, key, bytes: utf8Bytes(JSON.stringify(record[section][key])) }))
-    .sort((left, right) => right.bytes - left.bytes);
-  for (const { section, key } of fields) {
-    reduced[section] = { ...reduced[section] };
-    delete reduced[section][key];
-    omitted.push(section + '.' + key);
-    body = JSON.stringify({ ...payload, report_data: { context, record: reduced }, report_data_omitted: omitted });
-    if (fitsCallback(body)) return body;
+  if (metadata.task?.result != null) {
+    metadata.task = { ...metadata.task };
+    delete metadata.task.result;
+    const reduced = JSON.stringify({ ...payload, report_data: reportData, report_data_omitted: ['task.result'] });
+    if (fitsCallback(reduced)) return reduced;
   }
   return JSON.stringify({ ...payload, report_data_omitted: ['*'] });
 }
