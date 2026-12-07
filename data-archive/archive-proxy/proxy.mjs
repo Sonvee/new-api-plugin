@@ -5,7 +5,8 @@ import { request as requestHttps } from 'node:https';
 import { PassThrough } from 'node:stream';
 import { finished, pipeline } from 'node:stream/promises';
 
-import { copyBody, createArchive, finishArchive, updateArchive } from './archive.mjs';
+import { copyBody, createArchive, finishArchive, openArchive, updateArchive } from './archive.mjs';
+import { createBufferedCapture } from './buffered-capture.mjs';
 import { createReportReceiver, REPORT_PATH } from './report.mjs';
 import { findUsageLog } from './usage-log.mjs';
 
@@ -92,12 +93,17 @@ async function sendError(response, archive, status, message) {
     archive.meta.response_status = status;
     archive.meta.response_content_type = type;
     archive.meta.response_content_encoding = null;
-    try {
-      await writeFile(archive.responsePath, body, { flag: 'wx', mode: 0o600 });
+    if (archive.buffer) {
+      archive.buffer.append('response', body);
       saved = true;
-    } catch (error) {
-      archive.meta.response_archive_error = error.code ?? error.name;
-      console.error('Archive error response failed', archive.meta.request_id, archive.meta.response_archive_error);
+    } else {
+      try {
+        await writeFile(archive.responsePath, body, { flag: 'wx', mode: 0o600 });
+        saved = true;
+      } catch (error) {
+        archive.meta.response_archive_error = error.code ?? error.name;
+        console.error('Archive error response failed', archive.meta.request_id, archive.meta.response_archive_error);
+      }
     }
   }
   const done = finished(response, { cleanup: true });
@@ -113,10 +119,12 @@ async function sendError(response, archive, status, message) {
 
 /**
  * 创建固定上游的 HTTP 反向代理。匹配路径前缀的 POST 请求会归档，其他 HTTP 请求直接转发。
- * @param {{upstreamUrl: string, archiveDir: string, pathPrefixes?: string[], reportSecret?: string}} options 代理配置。
+ * @param {{upstreamUrl: string, archiveDir: string, pathPrefixes?: string[], reportSecret?: string}} options 代理配置。启用回调时，按匹配的插件报告决定是否归档。
  * @returns {import('node:http').Server} 待监听的 HTTP 服务。
  */
-export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEFAULT_PREFIXES, reportSecret = '' }) {
+export function createArchiveProxy({
+  upstreamUrl, archiveDir, pathPrefixes = DEFAULT_PREFIXES, reportSecret = '',
+}) {
   const upstream = new URL(upstreamUrl);
   if (!/^https?:$/.test(upstream.protocol) || upstream.pathname !== '/' ||
       upstream.username || upstream.password || upstream.search || upstream.hash) {
@@ -132,11 +140,11 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
     if (!token) return;
     // 取出后立即移除凭证，避免归档完成和回调到达时重复触发查询。
     delete archive.report.logAccessToken;
-    if (!requestId || archive.discarded) return;
+    if (!requestId) return;
 
     try {
       const log = await findUsageLog(upstream, token, requestId);
-      if (log && !archive.discarded) {
+      if (log) {
         archive.usageLog = log;
         await updateArchive(archive);
       }
@@ -145,10 +153,35 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
     }
   }
 
-  const reports = createReportReceiver(reportSecret, async (archive) => {
-    await updateArchive(archive);
-    void loadUsageLog(archive);
-  });
+  const reports = createReportReceiver(reportSecret);
+
+  async function finalize(archive) {
+    const { buffer, meta } = archive;
+    try {
+      if (buffer) {
+        meta.finished_at = new Date().toISOString();
+        const report = await reports.waitFor(meta.new_api_request_id);
+        if (!report) {
+          console.warn('Archive report missing', meta.request_id, meta.new_api_request_id);
+          return;
+        }
+        const status = meta.response_status;
+        const httpFailed = !archive.requestForwarded || !archive.responseForwarded || status < 200 || status >= 300;
+        const outcome = httpFailed || report.requestFailed ? 'failure' : 'success';
+        const filter = report.settings.archive_filter;
+        if (filter !== 'all' && filter !== outcome) return;
+
+        archive.report = report;
+        await openArchive(archive);
+        await buffer.write(archive);
+      }
+    } finally {
+      buffer?.release();
+    }
+    await finishArchive(archive);
+    await loadUsageLog(archive);
+  }
+
   return createServer(async (request, response) => {
     const path = request.url?.split('?', 1)[0];
     if (!path?.startsWith('/') || path.startsWith('//')) {
@@ -168,8 +201,11 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
     const capture = request.method === 'POST' && pathPrefixes.some((prefix) => path.startsWith(prefix));
     let archive;
     if (capture) {
+      const candidate = createArchive(archiveDir, request, path);
       try {
-        archive = await createArchive(archiveDir, request, path);
+        if (reportSecret) candidate.buffer = createBufferedCapture();
+        else await openArchive(candidate);
+        archive = candidate;
       } catch (error) {
         console.error('Archive directory creation failed', error.code ?? error.name);
       }
@@ -191,12 +227,10 @@ export function createArchiveProxy({ upstreamUrl, archiveDir, pathPrefixes = DEF
     } finally {
       if (archive) {
         try {
-          reports.track(archive);
-          await finishArchive(archive);
+          await finalize(archive);
         } catch (error) {
           console.error('Archive metadata failed', archive.meta.request_id, error.code ?? error.name);
         }
-        await loadUsageLog(archive);
       }
     }
   });

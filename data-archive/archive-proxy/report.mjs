@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 export const REPORT_PATH = '/_archive/report';
 const REPORT_BYTES = 8 * 1024;
 const MATCH_WINDOW_MS = 5 * 60 * 1000;
+const FILTER_WAIT_MS = 2000;
 const MAX_PENDING = 4096;
 const MODES = ['raw', 'processed', 'both'];
 const FILTERS = ['all', 'success', 'failure'];
@@ -33,15 +34,17 @@ function parseReport(payload) {
 /**
  * 关联请求归档和异步报告。两者可能以任意顺序到达，不阻塞客户端响应。
  * @param {string} secret 接收报告的共享密钥。空值会关闭接收。
- * @param {(archive: Awaited<ReturnType<typeof import('./archive.mjs').createArchive>>) => Promise<void>} applyReport 归档已完成时应用匹配的报告。
  */
-export function createReportReceiver(secret, applyReport) {
+export function createReportReceiver(secret) {
   const authorization = secret ? digest(`Bearer ${secret}`) : null;
   const pending = new Map();
 
   function remember(id, value) {
     pending.set(id, { ...value, expires: Date.now() + MATCH_WINDOW_MS });
-    if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
+    if (pending.size > MAX_PENDING) {
+      const oldest = pending.keys().next().value;
+      take(oldest)?.settle?.();
+    }
   }
 
   function take(id) {
@@ -51,11 +54,24 @@ export function createReportReceiver(secret, applyReport) {
   }
 
   return {
-    track(archive) {
-      const id = archive.meta.new_api_request_id;
+    async waitFor(id) {
       if (!authorization || !id) return;
-      archive.report = take(id)?.report;
-      remember(id, { archive });
+      const early = take(id)?.report;
+      if (early) return early;
+
+      return new Promise(resolve => {
+        const settle = (report) => {
+          clearTimeout(timer);
+          resolve(report);
+        };
+        const timer = setTimeout(() => {
+          // 请求 ID 重复时，只移除本次等待。
+          if (pending.get(id)?.settle === settle) pending.delete(id);
+          settle();
+        }, FILTER_WAIT_MS);
+        timer.unref();
+        remember(id, { settle });
+      });
     },
     async receive(request, response) {
       if (!authorization) return response.writeHead(404).end();
@@ -81,16 +97,8 @@ export function createReportReceiver(secret, applyReport) {
 
       const id = report.request_id;
       const entry = take(id);
-      const archive = entry?.archive;
-      if (archive) {
-        archive.report ??= report;
-        remember(id, { archive });
-        try {
-          await applyReport(archive);
-        } catch (error) {
-          console.error('Archive report failed', archive.meta.request_id, error.code ?? error.name);
-          return response.writeHead(500).end();
-        }
+      if (entry?.settle) {
+        entry.settle(report);
       } else {
         remember(id, { report: entry?.report ?? report });
       }

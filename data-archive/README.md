@@ -4,7 +4,7 @@ translations:
 ---
 # Data Archive
 
-The archive proxy saves client requests and gateway responses, including streaming SSE, and can include the matching New API usage log row. The plugin sends the archive settings to the proxy through a callback.
+The archive proxy saves client requests and gateway responses, including streaming SSE, and can include the matching New API usage log row. The plugin sends the result filter, request error status, body format, and log settings to the proxy through a callback.
 
 ## Run the file archive
 
@@ -19,10 +19,10 @@ Point the API client at `http://127.0.0.1:3100` and keep its existing API key an
 
 The proxy archives POST requests under `/v1/`, `/v1beta/`, `/v1alpha/`, `/gemini/v1/`, `/gemini/v1beta/`, and `/pg/` by default, including the Playground's `/pg/chat/completions`. `ARCHIVE_PATH_PREFIXES` replaces the default with a comma-separated list. If you set it, include `/pg/` to capture Playground requests. Other HTTP requests are forwarded without an archive. Requests sent directly to New API bypass the archive.
 
-Each capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The `X-Archive-Request-Id` response header identifies the directory.
+Each saved capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The `X-Archive-Request-Id` response header identifies an attempted capture and can correspond to a request excluded by the result filter.
 
-- `request.body` contains the client's HTTP body. The proxy saves chunks as it forwards them to New API. If New API ends the exchange before the full upload, the capture can be partial.
-- `response.body` contains the HTTP body returned through the proxy. The proxy writes SSE chunks as it forwards them. Bodies retain their content encoding, such as gzip.
+- `request.body` contains the client's HTTP body. If New API ends the exchange before the full upload, the capture can be partial.
+- `response.body` contains the HTTP body returned through the proxy. Bodies retain their content encoding, such as gzip.
 - `request.json` contains the readable request body, with indented JSON or a JSON object containing text.
 - `response.json` includes the response body in a readable format. Chat Completions merges text, reasoning, and tool call fragments by choice. Responses API streams use the final response from `response.completed` when available. Other SSE formats and Chat Completions events that could not be merged remain readable by event.
 - `meta.json` records the path without its query string, content types and encodings, status, timestamps, and completion flags. The flags describe HTTP capture. A directory without `meta.json` may be in progress or left over from an interrupted process.
@@ -38,13 +38,13 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.7.7`. Run the companion proxy from `archive-proxy/`.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.8.0`. Run the matching proxy from `archive-proxy/`.
 2. Add and enable a Data Archive instance under **Request Processing**.
 3. Enter one usage log field name per line under **Archive fields**, or leave it blank to include all fields from the matching log. The proxy always keeps its capture metadata.
 4. Set up callbacks to include usage logs, save readable data, or filter archives by request result. For a new callback setup, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
 5. Leave **Archive callback URL** blank to use `http://archive-proxy:3100/_archive/report`. The default assumes that New API shares a Docker network with a service named `archive-proxy` and that its outbound policy permits the address. Enter a reachable `/_archive/report` URL to override it.
 6. Select an **Archive format**. Configure one callback-enabled instance per archived request.
-7. Under **Archive result filter**, select **All** (default), **Successful only**, or **Failed only**. A complete HTTP request and response with a 2xx status and no reported New API error counts as success. Other outcomes count as failure.
+7. In the Data Archive instance, set **Archive result filter** to **All** (default), **Successful only**, or **Failed only**.
 
 | Archive format | Body files |
 | --- | --- |
@@ -52,7 +52,11 @@ Store the archive outside the repository and web root. Use a persistent disk wit
 | Readable data only | `request.json` and `response.json` |
 | Raw and readable data | Both sets |
 
-All three formats include `meta.json`. Callbacks run asynchronously. After a matching callback arrives, the proxy removes the capture if it fails the configured filter. Without a matching callback, the proxy uses **All** and keeps the raw bodies. Requests that fail authentication may have no callback, and New API can drop reports under load.
+All three formats include `meta.json`. If the proxy is running without callback authentication, it saves raw bodies as it forwards them. In that setup, the plugin panel settings have no effect on the proxy.
+
+With callback authentication enabled, the proxy forwards traffic while buffering raw bodies in memory in all three filter modes. It creates a directory only after a matching callback arrives and its filter accepts the request. An incomplete HTTP exchange, a non-2xx status, or a New API error report counts as failure. The proxy waits up to two seconds after forwarding for the callback. If the callback does not arrive in time, or the response has no New API request ID, the proxy drops the capture and logs `Archive report missing`. Gateway failures that occur before the plugin can report them may therefore be absent from the archive.
+
+The proxy buffers up to 1 MiB per request body and 1 MiB per response body, with 64 MiB shared per proxy process. When either limit is reached, the exchange continues forwarding in full. A retained capture stores the buffered prefix. In `meta.json`, a truncated body has `request_truncated: true` or `response_truncated: true` and a corresponding completion flag of `false`.
 
 In readable-only mode the proxy publishes the readable files before deleting their raw counterparts. An incomplete, unsupported, or undecodable body, or one larger than 8 MiB after decompression, retains its raw file. The `raw_fallback` field lists these files when included. Chat Completions streams missing `[DONE]` and Responses API streams without a usable `response.completed` snapshot also retain their raw responses.
 

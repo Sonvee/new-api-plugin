@@ -3,7 +3,7 @@ locale: zh-CN
 ---
 # 数据归档
 
-归档代理把客户端提交的 HTTP 正文和 New API 返回的 HTTP 正文写到文件，也可查询并保存对应的 New API 使用日志。插件通过回调向代理发送归档设置。归档无需数据库。
+归档代理按结果筛选请求，保存客户端提交的 HTTP 正文和 New API 返回的 HTTP 正文，也可查询并保存对应的使用日志。插件通过回调发送筛选条件、请求错误状态、归档格式和日志设置。归档无需数据库。
 
 ## 启动归档代理
 
@@ -21,11 +21,11 @@ node data-archive/archive-proxy/proxy.mjs
 
 ## 查看归档
 
-每次调用使用服务端生成的 UUID。响应头 `X-Archive-Request-Id` 对应该次调用的目录 `ARCHIVE_DIR/<UTC 日期>/<请求 ID>/`。
+归档范围内的调用使用服务端生成的 UUID。响应头 `X-Archive-Request-Id` 提供本次调用的 ID。匹配筛选条件后，可在 `ARCHIVE_DIR/<UTC 日期>/<请求 ID>/` 查看归档。
 
 | 文件 | 内容 |
 | --- | --- |
-| `request.body` | 客户端提交的原始正文。代理逐块保存并转发给 New API。如果 New API 在上传结束前提前结束请求，可能只保存已收到的部分。 |
+| `request.body` | 客户端提交的原始正文。如果 New API 在上传结束前提前结束请求，可能只保存已收到的部分。 |
 | `response.body` | 代理向客户端转发的响应正文。普通 JSON 和 SSE 都按原始字节写入，并保留 gzip 等内容编码。 |
 | `request.json` | 易读的请求正文。JSON 按层级缩进，纯文本封装为 JSON。 |
 | `response.json` | 易读的响应正文。Chat Completions 按 `choices` 合并正文、推理文本和工具调用。Responses API 提供 `response.completed` 时保存其中的最终响应。其他 SSE 格式和无法合并的 Chat Completions 事件仍按事件保存。 |
@@ -33,7 +33,7 @@ node data-archive/archive-proxy/proxy.mjs
 
 `request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。附加字段在有值时保存，有效的 `0` 和 `false` 原样保存。
 
-SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `request_complete` 或 `response_complete` 为 `false`。完成标记反映 HTTP 采集状态，模型协议自己的结束事件原样保存在正文里。没有 `meta.json` 的目录可能正在写入，也可能由进程退出时留下。
+SSE 逐块转发。连接中断时，符合筛选条件的归档保留已采集部分，相应的 `request_complete` 或 `response_complete` 为 `false`。完成标记反映 HTTP 采集状态，模型协议自己的结束事件原样保存在正文里。没有 `meta.json` 的目录可能正在写入，也可能由进程退出时留下。
 
 归档目录无法创建或正文无法写入时，代理仍会继续转发，具体原因可在代理日志中查看。如果 `meta.json` 仍能写入，`request_archive_error` 或 `response_archive_error` 会记录对应正文的写入错误，完成标记为 `false`。
 
@@ -41,13 +41,13 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 
 ## 安装插件与配置归档
 
-1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.7.7`。归档代理使用 `archive-proxy/` 中的运行文件。
+1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.8.0`。归档代理使用同版本 `archive-proxy/` 中的运行文件。
 2. 在「请求处理」添加并启用「数据归档」实例。
 3. 在「归档字段」中每行填写一个使用日志的原字段名，或留空合并整条日志的字段。代理的采集元数据始终保留。
 4. 归档使用日志、保存处理后数据或按结果筛选归档时，需要配置归档回调。首次配置时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
 5. 「归档回调地址」留空时使用 `http://archive-proxy:3100/_archive/report`。默认地址适用于 New API 和 `archive-proxy` 共用 Docker 网络且 New API 的出站访问策略允许该地址的部署。其他部署可填写 New API 能访问的 `/_archive/report` 地址。
 6. 在「归档类型」下拉菜单中选择新请求的正文格式。建议每条请求只匹配一个填有回调密钥的实例。
-7. 在「归档数据筛选」中选择「全部」（默认）、「仅成功」或「仅失败」。HTTP 请求与响应完整、状态为 2xx 且 New API 未报告错误时算成功，其余算失败。
+7. 在「数据归档」实例的「归档数据筛选」中选择「全部」（默认）、「仅成功」或「仅失败」。
 
 | 归档类型 | 正文文件 |
 | --- | --- |
@@ -55,7 +55,11 @@ SSE 逐块写入并转发。连接中断时保留已写部分，相应的 `reque
 | 仅处理后数据 | `request.json`、`response.json` |
 | 原始和处理后数据 | 同时保存 `.body` 和 `.json` 文件 |
 
-三种类型均保存 `meta.json`。回调异步执行，归档代理在回调匹配后移除本次采集但不符合筛选条件的归档。未收到匹配回调时，代理沿用「全部」并保留原始正文。未通过鉴权的请求可能没有回调，高负载时 New API 也可能丢弃报告。
+三种格式均保存 `meta.json`。代理未启用回调鉴权时，边转发边保存所有原始正文，此时插件面板的设置不会应用到代理。
+
+代理启用回调鉴权后，三个筛选选项都会边转发边在内存暂存正文。收到回调且请求结果符合筛选条件后，代理才创建归档目录。HTTP 传输不完整、状态码非 2xx 或 New API 报告错误时算失败。代理转发结束后最多在后台等待两秒。回调超时或响应没有 New API 请求 ID 时，代理放弃归档并记录 `Archive report missing`。因此，在插件能够上报前发生的网关故障可能不会归档。
+
+暂存上限为请求正文和响应正文各 1 MiB，每个代理进程共用 64 MiB。超出的字节照常转发。结果符合筛选条件时，归档保留已暂存的正文前缀，在 `meta.json` 中以 `request_truncated: true` 或 `response_truncated: true` 标记截断，对应的完成标记为 `false`。
 
 选择「仅处理后数据」时，归档代理先生成可读 JSON，再清理可替代的原始文件。正文超过解压后的 8 MiB、无法转换或仅收到部分内容时，保留对应原文。`raw_fallback` 字段可列出这些原始文件。Chat Completions 缺少 `[DONE]` 或 Responses API 缺少可用的 `response.completed` 最终响应时，也保留原始响应。
 
@@ -86,6 +90,6 @@ node data-archive/archive-proxy/readable.mjs 'D:\NewAPI\captures\2026-12-04\<请
 在仓库根目录运行。
 
 ```powershell
-node --test data-archive/archive-proxy/proxy.test.mjs
+node --test data-archive/test/proxy.test.mjs
 new-api plugin lint data-archive/plugin.js
 ```

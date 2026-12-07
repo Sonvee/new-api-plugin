@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import { writeReadableBodies } from './readable.mjs';
 
@@ -11,18 +11,16 @@ function hasMetadataValue(value) {
 }
 
 /**
- * 用 UTC 日期和服务端生成的 ID 建立归档目录。元数据只读取正文相关的请求头。
+ * 为请求分配归档 ID 和路径，以便代理在写盘前暂存正文。
  * @param {string} root 归档根目录。
  * @param {import('node:http').IncomingMessage} request 客户端请求。
  * @param {string} path 不含查询参数的请求路径。
  */
-export async function createArchive(root, request, path) {
+export function createArchive(root, request, path) {
   const id = randomUUID();
   const startedAt = new Date().toISOString();
   const day = join(root, startedAt.slice(0, 10));
   const directory = join(day, id);
-  await mkdir(day, { recursive: true, mode: 0o700 });
-  await mkdir(directory, { mode: 0o700 });
   return {
     directory,
     requestPath: join(directory, 'request.body'),
@@ -47,13 +45,30 @@ export async function createArchive(root, request, path) {
 }
 
 /**
- * 逐块归档正文。写盘失败时标记损坏的归档，继续把原始块交给转发流。
- * @param {Awaited<ReturnType<typeof createArchive>>} archive 当前归档。
+ * 为需要落盘的请求建立私有目录。
+ * @param {ReturnType<typeof createArchive>} archive 当前归档。
+ */
+export async function openArchive(archive) {
+  await mkdir(dirname(archive.directory), { recursive: true, mode: 0o700 });
+  await mkdir(archive.directory, { mode: 0o700 });
+}
+
+/**
+ * 逐块暂存或写入正文。写盘失败时标记相应正文，继续转发原始块。
+ * @param {ReturnType<typeof createArchive> & {buffer?: ReturnType<typeof import('./buffered-capture.mjs').createBufferedCapture>}} archive 当前归档。
  * @param {'request' | 'response'} side 归档的正文方向。
  * @param {AsyncIterable<Buffer>} source 待转发的正文。
  * @returns {AsyncGenerator<Buffer>} 原始正文块。
  */
 export async function* copyBody(archive, side, source) {
+  if (archive.buffer) {
+    for await (const chunk of source) {
+      archive.buffer.append(side, chunk);
+      yield chunk;
+    }
+    return;
+  }
+
   const errorField = `${side}_archive_error`;
   const recordError = (error) => {
     if (archive.meta[errorField]) return;
@@ -74,11 +89,11 @@ export async function* copyBody(archive, side, source) {
 
 /**
  * 通过原子重命名公布最终状态。没有 meta.json 的目录表示写入仍在进行或进程提前退出。
- * @param {Awaited<ReturnType<typeof createArchive>>} archive 当前归档。
+ * @param {ReturnType<typeof createArchive>} archive 当前归档。
  * @returns {Promise<void>}
  */
 export async function finishArchive(archive) {
-  archive.meta.finished_at = new Date().toISOString();
+  archive.meta.finished_at ??= new Date().toISOString();
   await updateArchive(archive);
 }
 
@@ -99,25 +114,13 @@ async function writeMetadata(archive) {
 }
 
 /**
- * 串行应用归档筛选、报告和用量日志，避免晚到的更新覆盖筛选结果。
- * @param {Awaited<ReturnType<typeof createArchive>>} archive 已完成正文采集的归档。
- * @returns {Promise<void>} 元数据已原子发布，或本次归档已被筛除。
+ * 串行应用归档报告和用量日志，避免并发更新覆盖元数据。
+ * @param {ReturnType<typeof createArchive>} archive 已完成正文采集的归档。
+ * @returns {Promise<void>} 元数据已原子发布。
  */
 export function updateArchive(archive) {
   archive.metadataWrite = (archive.metadataWrite ?? Promise.resolve()).catch(() => {}).then(async () => {
-    if (archive.discarded) return;
     if (archive.report) Object.assign(archive.meta, archive.report.settings);
-
-    const { archive_filter: filter, response_status: status } = archive.meta;
-    const successful = archive.requestForwarded && archive.responseForwarded &&
-      status >= 200 && status < 300 && !archive.report?.requestFailed;
-    const outcome = successful ? 'success' : 'failure';
-    if (filter !== 'all' && filter !== outcome) {
-      // 目录来自 createArchive 生成的本次请求 UUID，不使用回调中的路径或 ID。
-      await rm(archive.directory, { recursive: true, force: true });
-      archive.discarded = true;
-      return;
-    }
 
     if (archive.meta.archive_mode !== 'raw' && !archive.readable) {
       try {

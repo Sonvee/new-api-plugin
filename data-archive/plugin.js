@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.7.7',
+  version: '0.8.0',
   author: { name: 'Sonvee' },
   description: {
     en: 'Configure file archiving for New API requests',
@@ -43,8 +43,8 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive result filter', zh: '归档数据筛选' },
         description: {
-          en: 'A complete HTTP 2xx exchange without a reported New API error counts as success. Requests without a matching callback keep their raw archives',
-          zh: 'HTTP 请求与响应完整、状态为 2xx 且 New API 未报告错误时算成功。没有匹配回调的请求保留原始归档',
+          en: 'Requires a working archive callback. Only a complete HTTP 2xx exchange without a reported New API error counts as success',
+          zh: '需要启用归档回调。仅当 HTTP 请求与响应完整、状态为 2xx 且 New API 未报告错误时算成功',
         },
         enum: ['all', 'success', 'failure'],
         enumTitles: [
@@ -91,7 +91,7 @@ function readSelectedFields(value) {
 }
 
 /**
- * 将字段名单、归档策略和可选的日志查询凭证上报给代理。
+ * 将归档策略、字段名单、请求错误状态和可选的日志查询凭证上报给代理。
  * @param {{ config?: { summaryFields?: string, archiveMode?: string, archiveFilter?: 'all' | 'success' | 'failure', archiveReportUrl?: string, archiveReportSecret?: string, archiveLogAccessToken?: string } }} ctx 实例配置。
  * @param {{ requestId: string, error?: { status: number } }} record 用于关联归档和判断请求是否失败的 New API 报告。
  */

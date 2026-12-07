@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, watch, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 
 import { meta as pluginMeta, report as sendPluginReport } from '../plugin.js';
-import { createArchiveProxy } from './proxy.mjs';
+import { createBufferedCapture } from '../archive-proxy/buffered-capture.mjs';
+import { createArchiveProxy } from '../archive-proxy/proxy.mjs';
 
 const REPORT_SECRET = 'archive-test-secret';
 
@@ -52,8 +53,12 @@ async function readBody(stream) {
 async function archivePath(root, response) {
   const id = response.headers['x-archive-request-id'];
   assert.match(id, /^[\da-f-]{36}$/);
-  const [day] = await readdir(root);
-  return join(root, day, id);
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const [day] = await readdir(root);
+    if (day) return join(root, day, id);
+    await delay(10);
+  }
+  assert.fail('Archive directory was not created');
 }
 
 async function readMeta(path, ready = () => true) {
@@ -93,7 +98,7 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
   const { url, root } = await setup(t, async (req, res) => {
     seenByGateway.resolve({ body: await readBody(req), headers: req.headers });
     res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' }).end(compressed);
-  });
+  }, { reportSecret: '' });
 
   const response = await post(`${url}/v1/chat/completions?key=test-query`, raw, {
     'content-type': 'application/json',
@@ -120,7 +125,10 @@ test('archives long JSON and a compressed response with byte-for-byte fidelity',
   assert.equal(meta.archive_mode, 'raw');
   assert.equal(meta.archive_filter, 'all');
   assert.equal(pluginMeta.configSchema.properties.archiveMode.default, 'raw');
-  assert.equal(pluginMeta.configSchema.properties.archiveFilter.default, 'all');
+  const filter = pluginMeta.configSchema.properties.archiveFilter;
+  assert.equal(filter.default, 'all');
+  assert.deepEqual(filter.enum, ['all', 'success', 'failure']);
+  assert.deepEqual(filter.enumTitles.map(title => title.zh), ['全部', '仅成功', '仅失败']);
   assert.equal(pluginMeta.configSchema.properties.summaryFields.default, '');
   assert.equal(Object.hasOwn(pluginMeta.configSchema.properties, 'archiveUserInfo'), false);
   assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.body', 'response.body']);
@@ -144,8 +152,7 @@ test('archives Playground SSE, forwards it immediately, and applies callback set
   const response = await post(`${url}/pg/chat/completions`, '{"stream":true}', { 'content-type': 'application/json' });
   const chunks = response[Symbol.asyncIterator]();
   assert.deepEqual((await chunks.next()).value, first);
-  const path = await archivePath(root, response);
-  assert.deepEqual(await readFile(join(path, 'response.body')), first);
+  assert.deepEqual(await readdir(root), []);
   const ctx = {
     model: 'chat', upstreamModel: 'actual-chat', group: 'Team', channel: { id: 7, type: 1 }, attempt: 0,
     config: { archiveFilter: 'success' },
@@ -168,8 +175,9 @@ test('archives Playground SSE, forwards it immediately, and applies callback set
   const tail = [];
   for await (const chunk of chunks) tail.push(chunk);
   assert.deepEqual(Buffer.concat(tail), last);
-  assert.deepEqual(await readFile(join(path, 'response.body')), Buffer.concat([first, last]));
+  const path = await archivePath(root, response);
   const meta = await readMeta(path);
+  assert.deepEqual(await readFile(join(path, 'response.body')), Buffer.concat([first, last]));
   assert.equal(meta.response_complete, true);
   assert.equal(meta.archive_mode, 'both');
   assert.equal(meta.archive_filter, 'success');
@@ -212,9 +220,9 @@ test('keeps the final Responses snapshot without repeating its stream fragments'
 
   const response = await post(`${url}/v1/responses`, '{}');
   assert.equal((await readBody(response)).toString(), body);
+  assert.equal((await postReport(t, url, 'processed', {}, { requestId })).status, 204);
   const path = await archivePath(root, response);
   await readMeta(path);
-  assert.equal((await postReport(t, url, 'processed', {}, { requestId })).status, 204);
   assert.deepEqual(JSON.parse(await readFile(join(path, 'response.json'), 'utf8')), {
     format: 'sse', complete: true, response: finalResponse,
   });
@@ -234,16 +242,15 @@ test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, 
   const [chunk] = await once(response, 'data');
   assert.deepEqual(chunk, first);
   response.destroy();
-  const path = await archivePath(root, response);
-  const meta = await readMeta(path);
-  assert.equal(meta.request_complete, true);
-  assert.equal(meta.response_complete, false);
-  const ctx = { model: 'partial-model', config: { archiveFilter: 'failure', summaryFields: 'model\nraw_fallback' } };
+  const ctx = { config: { archiveFilter: 'failure', summaryFields: 'model\nraw_fallback' } };
   assert.equal((await postReport(t, url, 'processed', ctx, { requestId })).status, 204);
+  const path = await archivePath(root, response);
   const processed = await readMeta(path);
-  assert.deepEqual(processed, {
-    ...meta, archive_mode: 'processed', archive_filter: 'failure', raw_fallback: ['response.body'],
-  });
+  assert.equal(processed.request_complete, true);
+  assert.equal(processed.response_complete, false);
+  assert.equal(processed.archive_mode, 'processed');
+  assert.equal(processed.archive_filter, 'failure');
+  assert.deepEqual(processed.raw_fallback, ['response.body']);
   const readable = JSON.parse(await readFile(join(path, 'response.json'), 'utf8'));
   assert.equal(readable.complete, false);
   assert.equal(readable.partial_event.data, 'partial');
@@ -262,34 +269,123 @@ test('keeps only readable JSON after a late report in processed mode', { timeout
   });
   const response = await post(`${url}/v1/responses`, '{"id":9007199254740993}', { 'content-type': 'application/json' });
   await readBody(response);
-  const path = await archivePath(root, response);
-  assert.equal((await readMeta(path)).archive_mode, 'raw');
+  assert.deepEqual(await readdir(root), []);
   const record = { requestId };
   assert.equal((await postReport(t, url, 'processed', {}, record)).status, 204);
   assert.equal((await postReport(t, url, 'both', {}, record)).status, 204);
+  const path = await archivePath(root, response);
+  const meta = await readMeta(path);
   assert.deepEqual((await readdir(path)).sort(), ['meta.json', 'request.json', 'response.json']);
   assert.equal(await readFile(join(path, 'request.json'), 'utf8'), '{\n  "id": 9007199254740993\n}\n');
   assert.deepEqual(JSON.parse(await readFile(join(path, 'response.json'), 'utf8')), { output: '保留格式🙂' });
-  const meta = await readMeta(path);
   assert.equal(meta.archive_mode, 'processed');
+  assert.equal(meta.archive_filter, 'all');
   assert.deepEqual(meta.raw_fallback, []);
 });
 
-test('discards an existing capture on a late report and does not restore it on a duplicate', { timeout: 8000 }, async (t) => {
-  const requestId = 'gateway-late-filter-id';
+test('writes only matching outcomes for either result filter', { timeout: 8000 }, async (t) => {
+  for (const archiveFilter of ['success', 'failure']) {
+    await t.test(archiveFilter, async (subtest) => {
+      const { url, root } = await setup(subtest, async (req, res) => {
+        await readBody(req);
+        // 两种情况都收到完整的 HTTP 200，最终结果由 New API 的报告确定。
+        res.writeHead(200, { 'x-oneapi-request-id': req.headers['x-test-request-id'] }).end('complete');
+      });
+      const ctx = { config: { archiveFilter } };
+
+      const excluded = archiveFilter === 'success' ? 'failure' : 'success';
+      for (const outcome of [excluded, archiveFilter]) {
+        const requestId = 'gateway-' + outcome;
+        const response = await post(`${url}/v1/chat/completions`, '{}', { 'x-test-request-id': requestId });
+        assert.equal((await readBody(response)).toString(), 'complete');
+        assert.deepEqual(await readdir(root), []);
+        const record = { requestId, error: outcome === 'failure' ? { status: 502 } : undefined };
+        assert.equal((await postReport(subtest, url, 'both', ctx, record)).status, 204);
+        if (outcome === excluded) {
+          // 重复回调即使报告了相反结果，也不能让已筛除的请求落盘。
+          const error = outcome === 'success' ? { status: 502 } : undefined;
+          assert.equal((await postReport(subtest, url, 'raw', ctx, { requestId, error })).status, 204);
+          assert.deepEqual(await readdir(root), []);
+        } else {
+          const path = await archivePath(root, response);
+          const meta = await readMeta(path);
+          assert.equal(meta.archive_filter, archiveFilter);
+          assert.equal(meta.archive_mode, 'both');
+          assert.deepEqual(await readdir(join(path, '..')), [meta.request_id]);
+          assert.equal(await readFile(join(path, 'response.body'), 'utf8'), 'complete');
+        }
+      }
+    });
+  }
+});
+
+test('caps both retained bodies without truncating HTTP forwarding', { timeout: 8000 }, async (t) => {
+  const limit = 1024 * 1024;
+  const requestBody = Buffer.alloc(limit + 1, 0x41);
+  const responseBody = Buffer.alloc(limit + 1, 0x42);
+  const requestId = 'gateway-http-failure-id';
+  const { url, root } = await setup(t, async (req, res) => {
+    assert.deepEqual(await readBody(req), requestBody);
+    res.writeHead(500, { 'x-oneapi-request-id': requestId }).end(responseBody);
+  });
+
+  const response = await post(`${url}/v1/chat/completions`, requestBody);
+  assert.equal(response.statusCode, 500);
+  assert.deepEqual(await readBody(response), responseBody);
+  const ctx = { config: { archiveFilter: 'failure' } };
+  assert.equal((await postReport(t, url, 'raw', ctx, { requestId })).status, 204);
+  const path = await archivePath(root, response);
+  const meta = await readMeta(path);
+  for (const [side, body] of [['request', requestBody], ['response', responseBody]]) {
+    assert.equal(meta[side + '_truncated'], true);
+    assert.equal(meta[side + '_complete'], false);
+    assert.deepEqual(await readFile(join(path, side + '.body')), body.subarray(0, limit));
+  }
+});
+
+test('expires an unconfirmed HTTP 200 without writing an archive', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-missing-report-id';
+  const expired = Promise.withResolvers();
+  t.mock.method(console, 'warn', (...args) => expired.resolve(args));
   const { url, root } = await setup(t, async (req, res) => {
     await readBody(req);
     res.writeHead(200, { 'x-oneapi-request-id': requestId }).end('complete');
   });
-  const response = await post(`${url}/v1/chat/completions`, '{}');
-  assert.equal((await readBody(response)).toString(), 'complete');
-  const path = await archivePath(root, response);
-  assert.equal((await readMeta(path)).archive_filter, 'all');
 
-  const ctx = { config: { archiveFilter: 'success' } };
-  assert.equal((await postReport(t, url, 'raw', ctx, { requestId, error: { status: 502 } })).status, 204);
-  assert.equal((await postReport(t, url, 'both', {}, { requestId })).status, 204);
-  await assert.rejects(readdir(path), { code: 'ENOENT' });
+  const response = await post(`${url}/v1/chat/completions`, '{}');
+  await readBody(response);
+  assert.deepEqual(await expired.promise, ['Archive report missing', response.headers['x-archive-request-id'], requestId]);
+  assert.equal((await postReport(t, url, 'raw', {}, { requestId })).status, 204);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('caps and releases the shared pending-body budget', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'data-archive-budget-'));
+  const captures = Array.from({ length: 34 }, () => createBufferedCapture());
+  t.after(async () => {
+    for (const capture of captures) capture.release();
+    await rm(root, { recursive: true, force: true });
+  });
+  const fullBody = Buffer.alloc(1024 * 1024, 0x41);
+  for (const capture of captures.slice(0, 32)) {
+    capture.append('request', fullBody);
+    capture.append('response', fullBody);
+  }
+
+  const [overflow, next] = captures.slice(32);
+  const prefix = Buffer.from('sample');
+  overflow.append('request', prefix);
+  captures[0].release();
+  overflow.append('request', prefix);
+  next.append('request', prefix);
+
+  const overflowArchive = { requestPath: join(root, 'overflow.request'), responsePath: join(root, 'overflow.response'), meta: {} };
+  const nextArchive = { requestPath: join(root, 'next.request'), responsePath: join(root, 'next.response'), meta: {} };
+  await overflow.write(overflowArchive);
+  await next.write(nextArchive);
+  assert.equal(overflowArchive.meta.request_truncated, true);
+  assert.equal((await readFile(overflowArchive.requestPath)).length, 0);
+  assert.deepEqual(await readFile(nextArchive.requestPath), prefix);
 });
 
 test('forwards paths outside the archive selection without writing files', { timeout: 8000 }, async (t) => {
@@ -309,7 +405,7 @@ test('forwards the original body when the archive directory cannot be created', 
   await writeFile(archiveDir, 'blocked');
   const { url } = await setup(t, async (req, res) => {
     res.end(await readBody(req));
-  }, { archiveDir });
+  }, { archiveDir, reportSecret: '' });
 
   const body = Buffer.from('{"input":"保留原文"}');
   const response = await post(`${url}/v1/responses`, body);
@@ -325,7 +421,7 @@ test('forwards the full response when its archive file cannot be opened', { time
     const [day] = await readdir(root);
     await writeFile(join(root, day, req.headers['x-archive-request-id'], 'response.body'), 'occupied');
     res.writeHead(200, { 'content-type': 'text/event-stream' }).end(body);
-  });
+  }, { reportSecret: '' });
 
   const response = await post(`${url}/v1/responses`, '{}');
   assert.equal(response.statusCode, 200);
@@ -393,9 +489,12 @@ test('uses the panel log token from a callback that arrives after capture', { ti
   const requestId = 'gateway-panel-log-id';
   const token = 'test-panel-log-token';
   const query = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  t.after(() => release.resolve());
   const { url, root } = await setup(t, async (req, res) => {
     if (req.method === 'GET') {
       query.resolve({ path: req.url, authorization: req.headers.authorization });
+      await release.promise;
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         success: true,
         data: { items: [{ request_id: requestId, type: 2, model_name: 'panel-model', username: 'test-user', quota: 10 }] },
@@ -408,14 +507,23 @@ test('uses the panel log token from a callback that arrives after capture', { ti
 
   const response = await post(`${url}/v1/chat/completions`, '{}');
   await readBody(response);
-  const path = await archivePath(root, response);
-  const capture = await readMeta(path);
+  assert.deepEqual(await readdir(root), []);
   const config = { archiveLogAccessToken: token, summaryFields: 'model_name\nusername' };
   assert.equal((await postReport(t, url, 'raw', { config }, { requestId })).status, 204);
+  const path = await archivePath(root, response);
   assert.deepEqual(await query.promise, {
     path: `/api/log/?request_id=${requestId}&page_size=10`, authorization: `Bearer ${token}`,
   });
-  assert.deepEqual(await readMeta(path, value => value.model_name === 'panel-model'), {
-    ...capture, model_name: 'panel-model', username: 'test-user',
-  });
+  const capture = await readMeta(path);
+  const changes = watch(path, { signal: AbortSignal.timeout(3000) });
+  const published = changes.next();
+  release.resolve();
+  try {
+    let change = await published;
+    while (!change.done && change.value.filename !== 'meta.json') change = await changes.next();
+  } finally {
+    await changes.return();
+  }
+  const meta = await readMeta(path);
+  assert.deepEqual(meta, { ...capture, model_name: 'panel-model', username: 'test-user' });
 });
