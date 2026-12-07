@@ -1,17 +1,25 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.8.0"
+version: "0.9.0"
 locale: zh-CN
 ---
 # Changelog
 
-## [0.8.0]
+## [0.9.0]
+
+### Added
+
+- 可以分别启用或关闭日志和报告元数据，两项默认开启。
 
 ### Changed
 
-- 代理在写盘前应用「数据归档」面板的筛选条件。启用回调后，代理在内存暂存正文，归档时标记超出暂存上限的正文。
+- 将匹配的整条使用日志和插件报告分别保存到 `log_data` 和 `report_data`。
+
+### Removed
+
+- 移除了按字段名筛选元数据的配置。
 
 ### Migration
 
-- 插件和配套代理需一起更新。启用回调后，没有匹配回调的请求将跳过归档。
+- 同时更新插件和配套代理。读取新归档元数据的脚本应改为读取 `log_data` 或 `report_data`。

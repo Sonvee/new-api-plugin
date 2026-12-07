@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { writeReadableBodies } from './readable.mjs';
 
@@ -98,16 +99,28 @@ export async function finishArchive(archive) {
 }
 
 async function writeMetadata(archive) {
-  const selected = archive.report?.metadataFields;
   const captureFields = Object.entries(archive.meta).filter(([, value]) => hasMetadataValue(value));
-  const logFields = Object.entries(archive.usageLog ?? {}).filter(([name]) =>
-    !Object.hasOwn(archive.meta, name) && (selected == null || selected.has(name)));
-  const metadata = Object.fromEntries([...captureFields, ...logFields]);
+  const metadata = {
+    ...Object.fromEntries(captureFields),
+    log_data: archive.usageLog,
+    report_data: archive.report?.reportData,
+    report_data_omitted: archive.report?.reportDataOmitted,
+  };
 
   const temporaryPath = join(archive.directory, `meta.${randomUUID()}.tmp`);
   try {
     await writeFile(temporaryPath, `${JSON.stringify(metadata, null, 2)}\n`, PRIVATE_FILE);
-    await rename(temporaryPath, join(archive.directory, 'meta.json'));
+    const metadataPath = join(archive.directory, 'meta.json');
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await rename(temporaryPath, metadataPath);
+        break;
+      } catch (error) {
+        // Windows 上并发读取可能短暂阻止替换，重试时保留已有的 meta.json。
+        if (attempt === 3 || !['EPERM', 'EBUSY'].includes(error.code)) throw error;
+        await delay(10 * (attempt + 1));
+      }
+    }
   } finally {
     await unlink(temporaryPath).catch(() => {});
   }

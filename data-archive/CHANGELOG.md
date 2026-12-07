@@ -1,19 +1,27 @@
 ---
 changelogVersion: 1
 plugin: data-archive
-version: "0.8.0"
+version: "0.9.0"
 locale: en
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [0.8.0]
+## [0.9.0]
+
+### Added
+
+- Control usage log and report metadata independently. Both settings default to enabled.
 
 ### Changed
 
-- The proxy applies the result filter from the Data Archive panel before writing any files. With callbacks enabled, the proxy buffers bodies in memory and marks truncated bodies in retained archives.
+- Save the matching usage log row and plugin report in separate `log_data` and `report_data` objects.
+
+### Removed
+
+- Removed the per-field metadata selection setting.
 
 ### Migration
 
-- Update the plugin and companion proxy together. With callbacks enabled, a request without a matching callback is skipped.
+- Update the plugin and companion proxy together. Readers of new archives should read `log_data` or `report_data` for this metadata.

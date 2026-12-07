@@ -29,9 +29,9 @@ node data-archive/archive-proxy/proxy.mjs
 | `response.body` | 代理向客户端转发的响应正文。普通 JSON 和 SSE 都按原始字节写入，并保留 gzip 等内容编码。 |
 | `request.json` | 易读的请求正文。JSON 按层级缩进，纯文本封装为 JSON。 |
 | `response.json` | 易读的响应正文。Chat Completions 按 `choices` 合并正文、推理文本和工具调用。Responses API 提供 `response.completed` 时保存其中的最终响应。其他 SSE 格式和无法合并的 Chat Completions 事件仍按事件保存。 |
-| `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。查到的使用日志字段合并到顶层。 |
+| `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。可选的 `log_data` 和 `report_data` 分别保存使用日志和插件回调。 |
 
-`request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。附加字段在有值时保存，有效的 `0` 和 `false` 原样保存。
+`request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。两个元数据对象保留各自的原字段名和数据结构。
 
 SSE 逐块转发。连接中断时，符合筛选条件的归档保留已采集部分，相应的 `request_complete` 或 `response_complete` 为 `false`。完成标记反映 HTTP 采集状态，模型协议自己的结束事件原样保存在正文里。没有 `meta.json` 的目录可能正在写入，也可能由进程退出时留下。
 
@@ -41,10 +41,10 @@ SSE 逐块转发。连接中断时，符合筛选条件的归档保留已采集�
 
 ## 安装插件与配置归档
 
-1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.8.0`。归档代理使用同版本 `archive-proxy/` 中的运行文件。
+1. 用 Root 账号在「插件管理」上传 `plugin.js`，在上传窗口的图标字段选择 `icon.svg`，然后激活 `0.9.0`。归档代理使用同版本 `archive-proxy/` 中的运行文件。
 2. 在「请求处理」添加并启用「数据归档」实例。
-3. 在「归档字段」中每行填写一个使用日志的原字段名，或留空合并整条日志的字段。代理的采集元数据始终保留。
-4. 归档使用日志、保存处理后数据或按结果筛选归档时，需要配置归档回调。首次配置时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
+3. 根据需要勾选「归档日志元数据」和「归档报告元数据」。两项默认开启。
+4. 归档日志或报告元数据、保存处理后数据或按结果筛选归档时，需要配置归档回调。首次配置时，运行 `openssl rand -hex 32` 生成独立的回调密钥。把同一个值填进 `docker-compose.yml` 的 `archive-proxy` 服务的 `environment.ARCHIVE_REPORT_SECRET` 和插件面板的「归档回调密钥」，然后重建 `archive-proxy` 使环境变量生效。
 5. 「归档回调地址」留空时使用 `http://archive-proxy:3100/_archive/report`。默认地址适用于 New API 和 `archive-proxy` 共用 Docker 网络且 New API 的出站访问策略允许该地址的部署。其他部署可填写 New API 能访问的 `/_archive/report` 地址。
 6. 在「归档类型」下拉菜单中选择新请求的正文格式。建议每条请求只匹配一个填有回调密钥的实例。
 7. 在「数据归档」实例的「归档数据筛选」中选择「全部」（默认）、「仅成功」或「仅失败」。
@@ -65,17 +65,14 @@ SSE 逐块转发。连接中断时，符合筛选条件的归档保留已采集�
 
 通过归档入口发送符合筛选条件的请求后，用响应头 `X-Archive-Request-Id` 找到本次归档，并检查 `meta.json` 的筛选结果。
 
-## 归档字段
+## 日志与报告元数据
 
-归档回调匹配后，代理按原字段名精确筛选使用日志。分两行填写 `model_name` 和 `username`，即可在采集元数据旁加入这两个字段。留空时合并匹配日志的全部字段。同名字段以采集元数据为准。
+- **归档日志元数据**开启时，填写有 `log:read` 权限的 New API 管理员个人访问令牌。代理按 New API 请求 ID 查询 `GET /api/log/`，把匹配的整条日志保存到 `log_data`。存在多条匹配记录时优先保存消费记录，其次保存错误记录。令牌留空时跳过查询。查询错误可以按归档 UUID 在代理日志中定位。
+- **归档报告元数据**开启时，代理将回调提供的 `record` 和网关上下文 `context` 保存到 `report_data`。实例配置和鉴权凭证仅用于运行时。两个开关都关闭时，插件仍通过回调发送归档设置和请求结果。
 
-## 保存对应的 New API 使用日志
+New API 的单次回调上限是 1 MiB。超限时优先省略较大的请求正文、响应正文、流式事件或任务结果，并在 `report_data_omitted` 中列出省略的路径。代理对尚未匹配的报告数据另外按收到的字节数设置 64 MiB 缓存上限。`["*"]` 表示报告对象因大小限制而整体省略。正文文件仍按所选归档类型保存。
 
-配置归档回调后，在「归档回调密钥」下方的「使用日志访问令牌」中填写具有 `log:read` 权限的 New API 管理员个人访问令牌。归档代理在完成响应转发后，使用匹配回调提供的令牌从 `NEW_API_URL` 上的 `GET /api/log/` 查询日志。回调应使用可信内网地址，跨网络时使用 HTTPS。
-
-「使用日志访问令牌」留空时跳过日志查询。日志令牌仅用于鉴权，不写入归档文件。
-
-合并的字段沿用日志接口返回的字段名、值和类型，包括空字符串、`0` 和 `false`。`request_id` 保留归档 UUID，日志中的请求 ID 对应 `new_api_request_id`。`created_at` 和 `use_time` 沿用日志的秒单位。存在多条匹配记录时，优先保存消费记录，其次保存错误记录。查询错误可以按归档 UUID 在代理日志中定位。
+回调应使用可信内网地址，跨网络时使用 HTTPS。两个对象可包含请求内容、用户信息和费用数据，请限制归档目录的访问权限。
 
 ## 为旧归档生成可读文件
 

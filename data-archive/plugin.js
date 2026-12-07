@@ -3,7 +3,7 @@ export const meta = {
   apiVersion: 1,
   key: 'data-archive',
   name: { en: 'Data Archive', zh: '数据归档' },
-  version: '0.8.0',
+  version: '0.9.0',
   author: { name: 'Sonvee' },
   description: {
     en: 'Configure file archiving for New API requests',
@@ -13,17 +13,6 @@ export const meta = {
   configSchema: {
     type: 'object',
     properties: {
-      summaryFields: {
-        type: 'string',
-        title: { en: 'Archive fields', zh: '归档字段' },
-        description: {
-          en: 'To archive usage log fields, create a New API administrator personal access token with log:read permission and enter it under Usage log access token. Enter one exact field name per line, or leave this list blank to include all fields from the matching log. The proxy always keeps its capture metadata',
-          zh: '归档使用日志字段前，必须先创建具有 log:read 权限的 New API 管理员个人访问令牌，并填入「使用日志访问令牌」。每行填写一个原字段名，留空则合并匹配日志的全部字段。代理始终保留采集元数据',
-        },
-        format: 'textarea',
-        default: '',
-        examples: ['model_name\nis_stream\nuser_id\nother'],
-      },
       archiveMode: {
         type: 'string',
         title: { en: 'Archive format', zh: '归档类型' },
@@ -68,10 +57,28 @@ export const meta = {
         type: 'string',
         title: { en: 'Archive callback secret', zh: '归档回调密钥' },
         description: {
-          en: 'Required to include usage logs, save readable data, or filter by result. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
-          zh: '归档使用日志、保存处理后数据或按结果筛选归档时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
+          en: 'Required to include metadata, save readable data, or filter by result. Generate with openssl rand -hex 32 and enter the same value as ARCHIVE_REPORT_SECRET on the archive proxy',
+          zh: '归档日志或报告元数据、保存处理后数据或按结果筛选归档时必填。运行 openssl rand -hex 32 生成密钥，填写与归档代理的 ARCHIVE_REPORT_SECRET 相同的值',
         },
         format: 'password',
+      },
+      archiveReportMetadata: {
+        type: 'boolean',
+        title: { en: 'Save report metadata', zh: '归档报告元数据' },
+        description: {
+          en: 'Save the New API report as report_data. Requires the Archive callback secret',
+          zh: '将 New API 报告保存到 report_data，需配置归档回调密钥',
+        },
+        default: true,
+      },
+      archiveLogMetadata: {
+        type: 'boolean',
+        title: { en: 'Save usage log metadata', zh: '归档日志元数据' },
+        description: {
+          en: 'Save the matching log as log_data. Requires the Archive callback secret and Usage log access token',
+          zh: '将匹配的使用日志保存到 log_data，需配置归档回调密钥和使用日志访问令牌',
+        },
+        default: true,
       },
       archiveLogAccessToken: {
         type: 'string',
@@ -86,34 +93,85 @@ export const meta = {
   },
 };
 
-function readSelectedFields(value) {
-  return new Set((value ?? '').split('\n').map(name => name.trim()).filter(Boolean));
+const CALLBACK_BYTES = 1024 * 1024;
+const REPORT_CONTENT = [
+  ['request', 'body'], ['response', 'body'], ['response', 'events'], ['task', 'result'],
+];
+
+/** 计算序列化后的 JSON 的 UTF-8 字节数。 */
+function utf8Bytes(body) {
+  let bytes = body.length;
+  for (const character of body) {
+    const code = character.codePointAt(0);
+    if (code >= 0x80) bytes += code < 0x800 ? 1 : 2;
+  }
+  return bytes;
+}
+
+function fitsCallback(body) {
+  return body.length <= CALLBACK_BYTES / 3 ||
+    (body.length <= CALLBACK_BYTES && utf8Bytes(body) <= CALLBACK_BYTES);
 }
 
 /**
- * 将归档策略、字段名单、请求错误状态和可选的日志查询凭证上报给代理。
- * @param {{ config?: { summaryFields?: string, archiveMode?: string, archiveFilter?: 'all' | 'success' | 'failure', archiveReportUrl?: string, archiveReportSecret?: string, archiveLogAccessToken?: string } }} ctx 实例配置。
- * @param {{ requestId: string, error?: { status: number } }} record 用于关联归档和判断请求是否失败的 New API 报告。
+ * 回调超限时优先省略较大的正文或任务结果，保留策略、错误和用量。
+ * @param {Record<string, unknown>} payload 回调控制字段。
+ * @param {Record<string, unknown>} context 可归档的网关上下文。
+ * @param {Record<string, unknown>} record 网关报告。此函数不会修改原对象。
+ * @returns {string} 发送给归档代理的 JSON。
+ */
+function encodeReport(payload, context, record) {
+  let body = JSON.stringify({ ...payload, report_data: { context, record } });
+  if (fitsCallback(body)) return body;
+
+  const reduced = { ...record };
+  const omitted = [];
+  const fields = REPORT_CONTENT.filter(([section, key]) => record[section]?.[key] != null)
+    .map(([section, key]) => ({ section, key, bytes: utf8Bytes(JSON.stringify(record[section][key])) }))
+    .sort((left, right) => right.bytes - left.bytes);
+  for (const { section, key } of fields) {
+    reduced[section] = { ...reduced[section] };
+    delete reduced[section][key];
+    omitted.push(section + '.' + key);
+    body = JSON.stringify({ ...payload, report_data: { context, record: reduced }, report_data_omitted: omitted });
+    if (fitsCallback(body)) return body;
+  }
+  return JSON.stringify({ ...payload, report_data_omitted: ['*'] });
+}
+
+/**
+ * 将归档策略、请求结果和已启用的元数据来源上报给代理。
+ * @param {{ config?: { archiveMode?: string, archiveFilter?: 'all' | 'success' | 'failure', archiveReportMetadata?: boolean, archiveLogMetadata?: boolean, archiveReportUrl?: string, archiveReportSecret?: string, archiveLogAccessToken?: string } } & Record<string, unknown>} ctx 插件实例配置及网关上下文。
+ * @param {{ requestId: string, error?: object } & Record<string, unknown>} record New API 的请求结束报告。
  */
 export function report(ctx, record) {
   const {
-    summaryFields, archiveMode = 'raw', archiveFilter = 'all', archiveReportUrl, archiveReportSecret, archiveLogAccessToken,
+    archiveMode = 'raw', archiveFilter = 'all', archiveLogMetadata = true, archiveReportMetadata = true,
+    archiveReportUrl, archiveReportSecret, archiveLogAccessToken,
   } = ctx.config ?? {};
   if (!archiveReportSecret || !record.requestId) return;
 
-  const selected = readSelectedFields(summaryFields);
+  const payload = {
+    request_id: record.requestId,
+    archive_mode: archiveMode,
+    archive_filter: archiveFilter,
+    request_failed: Boolean(record.error),
+    log_access_token: archiveLogMetadata ? archiveLogAccessToken?.trim() || undefined : undefined,
+  };
+  let body;
+  if (archiveReportMetadata) {
+    // 仅归档网关上下文。插件配置包含回调密钥和使用日志访问令牌。
+    const { stage, format, path, model, upstreamModel, group, channel, attempt, user, token, instance } = ctx;
+    const context = { stage, format, path, model, upstreamModel, group, channel, attempt, user, token, instance };
+    body = encodeReport(payload, context, record);
+  } else {
+    body = JSON.stringify(payload);
+  }
   const response = utils.fetch({
     url: archiveReportUrl?.trim() || meta.configSchema.properties.archiveReportUrl.default,
     method: 'POST',
     headers: { Authorization: `Bearer ${archiveReportSecret}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      request_id: record.requestId,
-      archive_mode: archiveMode,
-      archive_filter: archiveFilter,
-      metadata_fields: selected.size === 0 ? null : [...selected],
-      request_failed: Boolean(record.error),
-      log_access_token: archiveLogAccessToken?.trim() || undefined,
-    }),
+    body,
   });
   if (response.status !== 204) throw new Error(`Archive callback returned HTTP ${response.status}`);
 }

@@ -4,7 +4,7 @@ translations:
 ---
 # Data Archive
 
-The archive proxy saves client requests and gateway responses, including streaming SSE, and can include the matching New API usage log row. The plugin sends the result filter, request error status, body format, and log settings to the proxy through a callback.
+The archive proxy saves client requests and gateway responses, including streaming SSE, and enriches them with New API usage log and plugin callback fields. The plugin also sends the result filter, request error status, body format, and log settings through the callback.
 
 ## Run the file archive
 
@@ -29,19 +29,19 @@ Each saved capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The 
 
 The proxy continues forwarding if it cannot create an archive directory or write a body file. Check the proxy logs for the storage error. If metadata can still be written, `request_archive_error` or `response_archive_error` identifies the affected body and its completion flag is `false`.
 
-When the proxy finds a matching New API usage log, it merges the log fields into the top level of `meta.json`.
+The proxy saves the matching usage log in `log_data` and the plugin report in `report_data` within `meta.json`.
 
-Use `new_api_request_id` to find the matching `request_id` in New API usage logs. The archive UUID is stored separately as `request_id`. Optional fields are saved when they have values, including `0` and `false`.
+Use `new_api_request_id` to find the matching `request_id` in New API usage logs. The archive UUID is stored separately as `request_id`. Both metadata objects keep their original field names and structure.
 
 Store the archive outside the repository and web root. Use a persistent disk with restricted access and your own retention policy. Authorization and Cookie headers are excluded from metadata. Contents submitted inside a body are retained verbatim.
 
 ## Install the plugin and configure archiving
 
 1. Sign in as Root and upload `plugin.js` in **Plugin Management**.
-   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.8.0`. Run the matching proxy from `archive-proxy/`.
+   Select the companion `icon.svg` in the upload dialog's icon field, then activate version `0.9.0`. Run the matching proxy from `archive-proxy/`.
 2. Add and enable a Data Archive instance under **Request Processing**.
-3. Enter one usage log field name per line under **Archive fields**, or leave it blank to include all fields from the matching log. The proxy always keeps its capture metadata.
-4. Set up callbacks to include usage logs, save readable data, or filter archives by request result. For a new callback setup, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
+3. Choose whether to **Save usage log metadata** and **Save report metadata**. Both are enabled by default.
+4. Set up callbacks to include log or report metadata, save readable data, or filter archives by request result. For a new callback setup, generate a dedicated secret with `openssl rand -hex 32`. Set the same value in the proxy's `ARCHIVE_REPORT_SECRET` environment variable and the instance's **Archive callback secret**. In Docker Compose, add the variable to the `archive-proxy` service's `environment` and recreate that service to apply it.
 5. Leave **Archive callback URL** blank to use `http://archive-proxy:3100/_archive/report`. The default assumes that New API shares a Docker network with a service named `archive-proxy` and that its outbound policy permits the address. Enter a reachable `/_archive/report` URL to override it.
 6. Select an **Archive format**. Configure one callback-enabled instance per archived request.
 7. In the Data Archive instance, set **Archive result filter** to **All** (default), **Successful only**, or **Failed only**.
@@ -64,16 +64,13 @@ Send a test request that matches the filter through the proxy and use `X-Archive
 
 To create readable files in an existing archive with raw bodies, run `node data-archive/archive-proxy/readable.mjs` with the path to the request's archive directory.
 
-## Archive fields
+## Log and report metadata
 
-After a matching callback, the field list selects usage log fields by exact key. For example, entering `model_name` and `username` on separate lines adds those two fields alongside the proxy's capture metadata. A blank list includes every field from the matching log, with capture metadata taking precedence on duplicate keys.
+- With **Save usage log metadata** enabled, enter a New API administrator personal access token with `log:read` permission. The proxy queries `GET /api/log/` by the New API request ID and saves the entire matching row in `log_data`. If several rows match, the proxy prefers a consumption record, then an error record. Leaving the token blank skips the lookup. Lookup errors are logged with the archive UUID.
+- With **Save report metadata** enabled, `report_data` contains the New API callback's `record` and gateway `context`. Instance configuration and authentication credentials stay out of the archive. The result filter still receives callback settings when both metadata options are disabled.
 
-## Include the matching New API usage log
+New API limits each callback to 1 MiB. If the report exceeds that limit, the plugin omits larger request or response bodies, stream events, or task results first and lists the omitted paths in `report_data_omitted`. The proxy also caps unmatched report data at 64 MiB of received bytes. `["*"]` indicates that the entire report object was omitted due to a size limit. The selected archive format still controls the separate body files.
 
-With the archive callback configured, enter a New API administrator personal access token with `log:read` permission in **Usage log access token**, below **Archive callback secret**. The proxy uses the token from the matching callback to query `GET /api/log/` at `NEW_API_URL` after response forwarding. Use a trusted internal callback address or HTTPS when the callback crosses networks.
-
-Leave **Usage log access token** blank to skip the usage log lookup. The log token is used for authentication and stays out of the archive files.
-
-The merged fields preserve the names, values, and types returned by the log API, including empty strings, `0`, and `false`. `request_id` keeps the archive UUID and `new_api_request_id` keeps the log's request ID. The log's `created_at` and `use_time` are in seconds. When several records match, consumption records take precedence over error records. Lookup errors are logged with the archive UUID.
+Use a trusted internal callback address or HTTPS across networks. Restrict access to the archive directory because the metadata can contain request contents, user information, and billing data.
 
 See the [Chinese walkthrough](./README.zh-CN.md) for PowerShell and the verification commands.
