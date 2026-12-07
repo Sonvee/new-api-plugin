@@ -162,6 +162,72 @@ function summarizeChat(events) {
   return response;
 }
 
+const RESPONSE_TEXT_FIELDS = [
+  'type', 'sequence_number', 'item_id', 'output_index', 'content_index',
+  'logprobs', 'safety_buffering', 'obfuscation',
+];
+
+/**
+ * 缺少最终响应快照时，按输出项和内容位置合并已收到的文本。原始流保留事件细节。
+ * @param {{event?: string, data: any}[]} events 已完整解析的 Responses API 事件。
+ * @returns {Record<string, unknown>} 可读文本及未合并的事件。
+ */
+function summarizeResponses(events) {
+  const groups = new Map();
+  const extraEvents = [];
+  for (const entry of events) {
+    const { event, data } = entry;
+    const type = data?.type ?? event;
+    const done = type === 'response.output_text.done';
+    if (!done && type !== 'response.output_text.delta') {
+      extraEvents.push(entry);
+      continue;
+    }
+
+    const textField = done ? 'text' : 'delta';
+    const { item_id, logprobs, safety_buffering } = data ?? {};
+    const outputIndex = readIndex(data?.output_index);
+    const contentIndex = readIndex(data?.content_index);
+    if (typeof item_id !== 'string' || !item_id || outputIndex === undefined ||
+        contentIndex === undefined || typeof data?.[textField] !== 'string') {
+      extraEvents.push(entry);
+      continue;
+    }
+
+    const key = JSON.stringify([item_id, outputIndex, contentIndex]);
+    if (!groups.has(key)) {
+      groups.set(key, { output: { item_id, output_index: outputIndex, content_index: contentIndex }, fragments: [] });
+    }
+    const group = groups.get(key);
+    if (done) group.output.text = data.text;
+    else group.fragments.push(data.delta);
+
+    if (Array.isArray(logprobs) && logprobs.length) {
+      if (done) group.finalLogprobs = logprobs;
+      else {
+        group.output.logprobs ??= [];
+        for (const token of logprobs) group.output.logprobs.push(token);
+      }
+    }
+    if (safety_buffering === true) group.output.safety_buffering = true;
+
+    if (hasExtraFields(data, [...RESPONSE_TEXT_FIELDS, textField]) ||
+        (logprobs != null && !Array.isArray(logprobs)) ||
+        (safety_buffering != null && typeof safety_buffering !== 'boolean')) extraEvents.push(entry);
+  }
+
+  const summary = {};
+  if (groups.size) {
+    summary.output_text = [...groups.values()].map(({ output, fragments, finalLogprobs }) => {
+      output.text ??= fragments.join('');
+      if (finalLogprobs) output.logprobs = finalLogprobs;
+      return output;
+    });
+  }
+  if (extraEvents.length) summary.events = extraEvents;
+  return summary;
+}
+
 function parseSse(text, path, transportComplete) {
   const events = [];
   let data = [];
@@ -197,7 +263,7 @@ function parseSse(text, path, transportComplete) {
         Array.isArray(finalResponse?.output)) {
       return { format: 'sse', complete: true, response: finalResponse };
     }
-    return { format: 'sse', complete: false, events, ...partialEvent };
+    return { format: 'sse', complete: false, ...summarizeResponses(events), ...partialEvent };
   }
   return { format: 'sse', complete, events, ...partialEvent };
 }

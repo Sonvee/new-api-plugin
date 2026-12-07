@@ -28,7 +28,7 @@ node data-archive/archive-proxy/proxy.mjs
 | `request.body` | 客户端提交的原始正文。如果 New API 在上传结束前提前结束请求，可能只保存已收到的部分。 |
 | `response.body` | 代理向客户端转发的响应正文。普通 JSON 和 SSE 都按原始字节写入，并保留 gzip 等内容编码。 |
 | `request.json` | 易读的请求正文。JSON 按层级缩进，纯文本封装为 JSON。 |
-| `response.json` | 易读的响应正文。Chat Completions 按 `choices` 合并正文、推理文本和工具调用。Responses API 提供 `response.completed` 时保存其中的最终响应。其他 SSE 格式和无法合并的 Chat Completions 事件仍按事件保存。 |
+| `response.json` | 易读的响应正文。Chat Completions 按 `choices` 合并正文、推理文本和工具调用。Responses API 优先保存 `response.completed` 中的最终响应。没有可用快照时，按输出项和内容位置将已收到的文本合并到 `output_text`。无法合并的数据仍按事件保存。 |
 | `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。可选的 `log_data` 和 `report_data` 分别保存使用日志和插件回调。 |
 
 原始正文和可读正文不超过 1 MiB 时沿用上述文件名。超出时按顺序保存为 `response.json.part-000001`、`response.json.part-000002` 等文件，每片最多 1 MiB。`meta.json` 中对应的 `request_body_parts`、`response_body_parts`、`request_json_parts` 或 `response_json_parts` 按字节顺序列出分片。读取时先按列表拼接，再解码原文或解析 JSON。

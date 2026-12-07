@@ -255,6 +255,51 @@ test('keeps the final Responses snapshot without repeating its stream fragments'
   assert.deepEqual((await readMeta(path)).raw_fallback, []);
 });
 
+test('merges Responses text without a final snapshot and retains the original stream', { timeout: 8000 }, async (t) => {
+  const requestId = 'gateway-responses-no-snapshot-id';
+  const first = { item_id: 'msg_1', output_index: 1, content_index: 0 };
+  const second = { ...first, content_index: 1 };
+  const third = { ...first, item_id: 'msg_2', output_index: 2 };
+  const error = { type: 'error', code: 'server_error', message: 'Stream interrupted' };
+  const pending = '{"type":"response.output_text.delta","delta":"下一';
+  const events = [
+    ...[
+      [first, '":"'], [second, '摘'], [third, '另'], [first, '《'], [first, '复'], [first, '联'],
+    ].map(([location, delta], index) => ({
+      ...location, type: 'response.output_text.delta', sequence_number: index + 13, delta,
+      logprobs: [], safety_buffering: false, obfuscation: `padding-${index}`,
+    })),
+    { ...second, type: 'response.output_text.done', text: '摘要' },
+    error,
+  ];
+  const body = events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('') +
+    `event: response.output_text.delta\ndata: ${pending}\n`;
+  const { url, root } = await setup(t, async (req, res) => {
+    await readBody(req);
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'x-oneapi-request-id': requestId }).end(body);
+  });
+
+  const response = await post(`${url}/v1/responses`, '{}');
+  assert.equal((await readBody(response)).toString(), body);
+  assert.equal((await postReport(t, url, 'processed', {}, { requestId })).status, 204);
+  const path = await archivePath(root, response);
+  const meta = await readMeta(path);
+  assert.equal(meta.response_complete, true);
+  assert.deepEqual(meta.raw_fallback, ['response.body']);
+  assert.deepEqual(JSON.parse(await readFile(join(path, 'response.json'), 'utf8')), {
+    format: 'sse',
+    complete: false,
+    output_text: [
+      { ...first, text: '":"《复联' },
+      { ...second, text: '摘要' },
+      { ...third, text: '另' },
+    ],
+    events: [{ event: 'error', data: error }],
+    partial_event: { event: 'response.output_text.delta', data: pending },
+  });
+  assert.equal(await readFile(join(path, 'response.body'), 'utf8'), body);
+});
+
 test('keeps partial SSE output when the client disconnects', { timeout: 8000 }, async (t) => {
   const first = Buffer.from('data: partial\n');
   const requestId = 'gateway-disconnect-id';
