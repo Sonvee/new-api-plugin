@@ -5,7 +5,7 @@ import { request as requestHttps } from 'node:https';
 import { PassThrough } from 'node:stream';
 import { finished, pipeline } from 'node:stream/promises';
 
-import { copyBody, createArchive, finishArchive, openArchive, recordBodyError, updateArchive } from './archive.mjs';
+import { copyBody, createArchive, finishArchive, openArchive, recordBodyError, renameArchiveDirectory, updateArchive } from './archive.mjs';
 import { createBufferedCapture } from './buffered-capture.mjs';
 import { createReportReceiver, REPORT_PATH } from './report.mjs';
 import { findUsageLog } from './usage-log.mjs';
@@ -176,6 +176,7 @@ export function createArchiveProxy({
     } finally {
       buffer?.release();
     }
+    await renameArchiveDirectory(archive);
     await finishArchive(archive);
     await loadUsageLog(archive);
   }

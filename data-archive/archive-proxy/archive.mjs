@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { writeReadableBodies } from './readable.mjs';
 
 const PRIVATE_FILE = { flag: 'wx', mode: 0o600 };
+const NEW_API_REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 function hasMetadataValue(value) {
   return value != null && (typeof value !== 'string' || value.trim() !== '');
@@ -51,6 +52,45 @@ export function createArchive(root, request, path) {
 export async function openArchive(archive) {
   await mkdir(dirname(archive.directory), { recursive: true, mode: 0o700 });
   await mkdir(archive.directory, { mode: 0o700 });
+}
+
+/**
+ * 将已完成采集的归档目录改为 New API 请求 ID。
+ * ID 缺失、不适合作为目录名或目标已存在时，保留代理生成的 UUID 目录。
+ * @param {ReturnType<typeof createArchive>} archive 当前归档。
+ * @returns {Promise<boolean>} 是否成功使用 New API 请求 ID 命名。
+ */
+export async function renameArchiveDirectory(archive) {
+  const id = archive.meta.new_api_request_id;
+  if (typeof id !== 'string' || !NEW_API_REQUEST_ID.test(id)) return false;
+
+  const current = archive.directory;
+  const destination = join(dirname(current), id);
+  if (destination === current) return true;
+  try {
+    await mkdir(destination, { mode: 0o700 });
+  } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  }
+
+  const moved = [];
+  try {
+    for (const entry of await readdir(current)) {
+      await rename(join(current, entry), join(destination, entry));
+      moved.push(entry);
+    }
+    await rmdir(current);
+  } catch (error) {
+    for (const entry of moved.reverse()) {
+      await rename(join(destination, entry), join(current, entry));
+    }
+    await rmdir(destination);
+    throw error;
+  }
+  archive.directory = destination;
+  archive.responsePath = join(destination, 'response.body');
+  return true;
 }
 
 /**

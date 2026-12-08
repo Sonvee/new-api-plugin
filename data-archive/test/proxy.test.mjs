@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
@@ -56,8 +56,20 @@ async function archivePath(root, response) {
   const id = response.headers['x-archive-request-id'];
   assert.match(id, /^[\da-f-]{36}$/);
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const day = (await readdir(root)).find(name => /^\d{4}-\d{2}-\d{2}$/.test(name));
-    if (day) return join(root, day, id);
+    const days = (await readdir(root)).filter(name => /^\d{4}-\d{2}-\d{2}$/.test(name));
+    for (const day of days) {
+      const dayPath = join(root, day);
+      for (const directory of await readdir(dayPath)) {
+        try {
+          const meta = JSON.parse(await readFile(join(dayPath, directory, 'meta.json'), 'utf8'));
+          if (meta.request_id !== id) continue;
+          assert.ok([meta.new_api_request_id, meta.request_id].includes(basename(directory)));
+          return join(dayPath, directory);
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+    }
     await delay(10);
   }
   assert.fail('Archive directory was not created');
@@ -389,7 +401,7 @@ test('writes only matching outcomes for either result filter', { timeout: 8000 }
           assert.equal(meta.request_truncated, true);
           assert.equal(meta.request_complete, false);
           assert.equal(Object.hasOwn(meta, 'report_data'), false);
-          assert.deepEqual(await readdir(join(path, '..')), [meta.request_id]);
+          assert.deepEqual(await readdir(join(path, '..')), [meta.new_api_request_id]);
           assert.deepEqual(await readFile(join(path, 'request.body')), body.subarray(0, MIB));
           assert.equal(await readFile(join(path, 'response.body'), 'utf8'), 'complete');
         }
