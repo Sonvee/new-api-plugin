@@ -31,7 +31,7 @@ node data-archive/archive-proxy/proxy.mjs
 | `response.json` | 易读的响应正文。Chat Completions 按 `choices` 合并正文、推理文本和工具调用。Responses API 优先保存 `response.completed` 中的最终响应。没有可用快照时，按输出项和内容位置将已收到的文本合并到 `output_text`。无法合并的数据仍按事件保存。 |
 | `meta.json` | 请求路径、内容类型与编码、HTTP 状态、时间、完成标记及 New API 的请求 ID。可选的 `log_data` 和 `report_data` 分别保存使用日志和插件回调。 |
 
-每份原始正文或可读正文各保存为一个文件。在可读归档中，已解析的 JSON 里名为 `encrypted_content` 的字段保存为空字符串。原始 `.body` 保留 HTTP 正文字节。
+每份原始正文或可读正文各保存为一个文件。在可读归档中，已解析 JSON 里的 `encrypted_content` 字段，以及 `type` 为 `input_image` 的对象中的 `image_url` 字段，都会保存为空字符串。原始 `.body` 保留 HTTP 正文字节。
 
 `request_id` 是归档的 UUID，`new_api_request_id` 对应 New API 使用日志中的 `request_id`。两个元数据对象保留各自的原字段名和数据结构。
 

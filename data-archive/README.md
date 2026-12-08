@@ -27,7 +27,7 @@ Each saved capture is written under `ARCHIVE_DIR/<UTC-date>/<request-id>/`. The 
 - `response.json` includes the response body in a readable format. Chat Completions merges text, reasoning, and tool call fragments by choice. Responses API streams use the final response from `response.completed` when available. Without that snapshot, received text is grouped by output item and content position in `output_text`. Events that could not be merged remain readable by event.
 - `meta.json` records the path without its query string, content types and encodings, status, timestamps, and completion flags. The flags describe HTTP capture. A directory without `meta.json` may be in progress or left over from an interrupted process.
 
-Each raw or readable body uses a single file. In readable archives, parsed JSON fields named `encrypted_content` are saved as empty strings. Raw `.body` files retain the original bytes.
+Each raw or readable body uses a single file. In readable archives, parsed JSON fields named `encrypted_content` and `input_image.image_url` are saved as empty strings. Raw `.body` files retain the original bytes.
 
 The proxy continues forwarding if it cannot create an archive directory or write a body file. Check the proxy logs for the storage error. If metadata can still be written, `request_archive_error` or `response_archive_error` identifies the affected body and its completion flag is `false`.
 

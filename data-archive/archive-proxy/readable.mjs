@@ -38,8 +38,9 @@ async function readText(directory, files, encoding) {
 
 function parseJson(text, redactEncryptedContent = false) {
   // 保留超出 JavaScript 数值精度的 ID 等 JSON 数字。
-  return JSON.parse(text, (key, value, context) => {
+  return JSON.parse(text, function (key, value, context) {
     if (redactEncryptedContent && key === 'encrypted_content') return '';
+    if (redactEncryptedContent && key === 'image_url' && this?.type === 'input_image') return '';
     return typeof value === 'number' ? JSON.rawJSON(context.source) : value;
   });
 }

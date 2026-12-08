@@ -223,7 +223,11 @@ test('archives Playground SSE, forwards it immediately, and applies callback set
 test('redacts encrypted reasoning in readable JSON and the final Responses snapshot', { timeout: 8000 }, async (t) => {
   const requestId = 'gateway-responses-sse-id';
   const reasoning = { type: 'reasoning', summary: [], encrypted_content: 'encrypted-response-fixture' };
-  const input = { input: [{ ...reasoning, encrypted_content: 'encrypted-request-fixture' }] };
+  const imageUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQABAAD/'.repeat(100);
+  const input = { input: [
+    { ...reasoning, encrypted_content: 'encrypted-request-fixture' },
+    { type: 'input_image', image_url: imageUrl },
+  ] };
   const output = [reasoning, { type: 'message', content: [{ type: 'output_text', text: '你好' }] }];
   const finalResponse = { id: 'resp_1', output, usage: { output_tokens: 2 } };
   const body = [
@@ -242,7 +246,10 @@ test('redacts encrypted reasoning in readable JSON and the final Responses snaps
   const path = await archivePath(root, response);
   await readMeta(path);
   assert.deepEqual(JSON.parse(await readFile(join(path, 'request.json'), 'utf8')), {
-    input: [{ ...reasoning, encrypted_content: '' }],
+    input: [
+      { ...reasoning, encrypted_content: '' },
+      { type: 'input_image', image_url: '' },
+    ],
   });
   assert.deepEqual(JSON.parse(await readFile(join(path, 'response.json'), 'utf8')), {
     format: 'sse', complete: true,
