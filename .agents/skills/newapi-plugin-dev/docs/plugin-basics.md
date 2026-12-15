@@ -14,7 +14,7 @@ Most marketplace plugins are task plugins. A plugin without a task part must not
 
 ## Read these spec sections
 
-Spec: https://raw.githubusercontent.com/QuantumNous/new-api/main/docs/plugin-api/v1.md. Signatures are in `v1.d.ts`, machine-readable shapes in `v1.schema.json`, and the lifecycle overview in https://raw.githubusercontent.com/QuantumNous/new-api/main/docs/plugin-api/README.md.
+Spec: https://raw.githubusercontent.com/QuantumNous/new-api/main/pluginkit/v1.md. Signatures are in `v1.d.ts`, machine-readable shapes in `v1.schema.json`, and the lifecycle overview in https://raw.githubusercontent.com/QuantumNous/new-api/main/pluginkit/README.md.
 
 - Every plugin: Manifest, LocalizedText with "Description writing and translation conventions", Host utilities and capabilities, Hook arguments and results, Error contract, Usage guide (README), Changelog, Marketplace checks.
 - Task part: Usage profiles by model, Request body, Request building, Persisted data and driver hooks, Polling contract, Immediate completion and submission streams. Add Native surface, Host protocols and Protocol names when clients should call vendor-style paths or OpenAI-compatible image, video or Responses endpoints.
