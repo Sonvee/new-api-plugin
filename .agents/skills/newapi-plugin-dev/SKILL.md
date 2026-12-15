@@ -11,9 +11,9 @@ New API plugins extend the [new-api](https://github.com/QuantumNous/new-api) gat
 
 The plugin contract is still evolving. These files define it and win over this skill when they disagree. Fetch them; do not write from memory.
 
-- Spec: https://raw.githubusercontent.com/QuantumNous/new-api/main/docs/plugin-api/v1.md (long: read the sections listed in `docs/plugin-basics.md` for the parts you build, plus Usage guide, Changelog and Marketplace checks)
-- Types: https://raw.githubusercontent.com/QuantumNous/new-api/main/docs/plugin-api/v1.d.ts
-- Schema: https://raw.githubusercontent.com/QuantumNous/new-api/main/docs/plugin-api/v1.schema.json
+- Spec: https://raw.githubusercontent.com/QuantumNous/new-api/main/pluginkit/v1.md (long: read the sections listed in `docs/plugin-basics.md` for the parts you build, plus Usage guide, Changelog and Marketplace checks)
+- Types: https://raw.githubusercontent.com/QuantumNous/new-api/main/pluginkit/v1.d.ts
+- Schema: https://raw.githubusercontent.com/QuantumNous/new-api/main/pluginkit/v1.schema.json
 - Developer guide with a complete minimal task plugin: https://docs.newapi.ai/en/docs/plugins/development
 - Official plugins to copy patterns from: https://github.com/QuantumNous/new-api-plugins/tree/main/plugins/tasks (each version directory holds `plugin.js` and `CHANGELOG.md`; each plugin directory holds `README.md`)
 
