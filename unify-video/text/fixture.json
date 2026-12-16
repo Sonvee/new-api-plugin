@@ -1,6 +1,40 @@
 {
   "cases": [
     {
+      "name": "client model alias mapped to routing anchor is restored upstream",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "官网GW-低价-wan-3.0",
+        "upstreamModel": "unify-video",
+        "baseUrl": "https://api.yy2img.ai/",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "version": "video.v1",
+          "model": "官网GW-低价-wan-3.0",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "resolution": "1080p",
+          "aspect_ratio": "16:9"
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "官网GW-低价-wan-3.0",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "resolution": "1080p",
+          "aspect_ratio": "16:9"
+        }
+      }
+    },
+    {
       "name": "mapped model is sent upstream",
       "hook": "buildSubmitRequest",
       "args": [{

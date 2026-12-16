@@ -13,12 +13,14 @@ Create a **Task Plugin** channel and bind `sonvee_unify-video`.
 
 - Default Base URL is `https://api.yy2img.ai`.
 - The channel key is sent upstream as `Authorization: Bearer <key>`.
-- The plugin declares the public model alias `unify-video`.
-- Configure the channel with `unify-video`, then map that alias to the exact upstream model ID you want to call.
-- The plugin does not maintain an upstream model whitelist. Any upstream model that implements the same normalized protocol can use this channel mapping.
+- The plugin manifest declares `unify-video` as an internal routing anchor so New API can identify requests handled by this Task Plugin.
+- Put the real client-facing model names you want to use in the channel model list, such as `官网GW-低价-wan-3.0`, `kling-video-v4-1080p`, or any other compatible model.
+- In the channel `model_mapping`, map each of those model names to `unify-video`. For example, map `官网GW-低价-wan-3.0` to `unify-video`.
+- The plugin recognizes this routing mapping and restores the original client model name in the upstream `model` field, so dozens or hundreds of real model IDs do not need to be hard-coded into `meta.models`.
+- The plugin does not maintain an upstream model whitelist. Any model implementing the same normalized protocol can use the same channel.
 - The four model IDs in the bundled upstream documents are protocol-validation examples only. Their model-specific limits remain the upstream service's responsibility.
 
-The plugin sends `ctx.upstreamModel` as the upstream `model` field when the channel maps `unify-video`. Without a mapping, it sends `unify-video`.
+The recommended setup maps each real client-facing model name to `unify-video`. For example, map `官网GW-低价-wan-3.0 -> unify-video`. New API keeps the original client model name in `ctx.model` and places the routing anchor in `ctx.upstreamModel`. The plugin detects this mapping and sends `ctx.model` as the upstream `model` field, so both clients and the third-party service continue to use the real model name. The plugin also remains compatible with the older reverse mapping form, `unify-video -> real upstream model ID`.
 
 ## Gateway endpoint
 

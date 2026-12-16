@@ -11,12 +11,14 @@ locale: zh-CN
 
 - 默认 Base URL 为 `https://api.yy2img.ai`。
 - 渠道密钥会作为 `Authorization: Bearer <key>` 发送给上游。
-- 插件声明的公开模型别名是 `unify-video`。
-- 在渠道中配置 `unify-video`，再把该别名映射到需要调用的真实上游模型 ID。
-- 插件不维护上游模型白名单，只要模型实现相同的归一化协议，就可以通过该渠道映射使用。
+- 插件 manifest 只声明一个内部路由锚点 `unify-video`，用于让 New API 识别该 Task Plugin 能处理视频请求。
+- 在渠道的模型列表中填写你实际要对外使用的模型名，例如 `官网GW-低价-wan-3.0`、`kling-video-v4-1080p` 或其他模型。
+- 在渠道的 `model_mapping` 中把这些模型名映射到 `unify-video`。例如把 `官网GW-低价-wan-3.0` 映射为 `unify-video`。
+- 插件收到请求后会识别这种路由映射，并把客户端原始模型名重新写入上游请求的 `model` 字段，因此无需把几十或几百个真实模型写进 `meta.models`。
+- 插件不维护上游模型白名单，只要模型实现相同的归一化协议，就可以通过同一个渠道使用。
 - 随仓库附带的四个模型文档只用于验证归一化协议的一致性。模型自身的时长、分辨率、素材数量和其他能力限制仍由上游服务决定。
 
-当渠道把 `unify-video` 映射到上游模型时，插件会把 `ctx.upstreamModel` 写入上游请求的 `model` 字段。没有映射时则发送 `unify-video`。
+推荐的配置方式是让渠道中的真实模型名映射到 `unify-video`。例如 `官网GW-低价-wan-3.0 -> unify-video`。New API 会把客户端请求的真实模型名保留在 `ctx.model`，把路由锚点放在 `ctx.upstreamModel`。插件检测到这种映射后，会把 `ctx.model` 作为上游请求的 `model` 字段发送，因此客户端和第三方站点都继续使用真实模型名。插件也兼容原来的反向映射方式，即 `unify-video -> 真实上游模型 ID`。
 
 ## 网关接口
 

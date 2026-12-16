@@ -49,6 +49,17 @@ function requireNonEmptyString(value, name) {
   return value.trim();
 }
 
+function resolveUpstreamModel(ctx) {
+  const model = requireNonEmptyString(ctx.model, 'model');
+  const upstreamModel = typeof ctx.upstreamModel === 'string'
+    ? ctx.upstreamModel.trim()
+    : '';
+
+  if (upstreamModel && upstreamModel !== 'unify-video') return upstreamModel;
+  if (model !== 'unify-video') return model;
+  return upstreamModel || model;
+}
+
 function validateDuration(value) {
   if (!Number.isInteger(value) || value <= 0) {
     throw new Error('duration_seconds must be a positive integer');
@@ -136,7 +147,7 @@ export const protocols = {
 };
 
 export function buildSubmitRequest(ctx) {
-  const model = ctx.upstreamModel || ctx.model;
+  const model = resolveUpstreamModel(ctx);
   const body = normalizeRequestBody(ctx.requestBody, model);
 
   return {
