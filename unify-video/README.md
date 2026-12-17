@@ -59,14 +59,11 @@ The plugin always sends `version: "video.v1"` upstream.
 The plugin reports these usage facts for every task:
 
 - `seconds` is the requested `duration_seconds`.
-- `resolution` is `auto` when omitted. Common values are normalized to independent enum values including `360p`, `480p`, `540p`, `576p`, `720p`, `768p`, `1080p`, `1440p`, `2k`, `2160p`, and `4k`; other values use `other`. This affects billing facts only and does not restrict request resolution strings.
+- `resolution` is `auto` when omitted. Mainstream values are normalized to independent enum values including `480p`, `720p`, `768p`, `1080p`, and `2k`; other values use `other`. This affects billing facts only and does not restrict request resolution strings.
 - `image_count`, `video_count`, and `audio_count` count the corresponding entries in `media_inputs`. Image counts include reference images and first or last frame images.
-- `media_count` counts every `media_inputs` entry, including kinds added by future protocol extensions.
-- `reference_image_count`, `reference_video_count`, and `reference_audio_count` count ordinary reference media separately.
-- `first_frame_count` and `last_frame_count` count first-frame and last-frame images separately.
 - `generate_audio` is `unspecified`, `enabled`, or `disabled`, preserving the difference between an omitted upstream option and an explicit audio-generation choice.
 
-Configure the provider billing expression with the fields your upstream model uses. The task billing editor can create separate resolution tiers and combine `u("seconds")` with the media-count facts. A model can therefore charge different per-second rates for 480p, 720p, and 1080p and add separate reference-image, video, or audio charges. A duration-only model can continue to use only `u("seconds")`.
+Configure the provider billing expression with the fields your upstream model uses. The task billing editor can create separate resolution tiers and combine `u("seconds")` with `u("image_count")`, `u("video_count")`, or `u("audio_count")`. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. A duration-only model can continue to use only `u("seconds")`.
 
 The plugin does not set prices or impose model-specific media limits. The gateway administrator chooses the expression for each configured model and provider variant.
 

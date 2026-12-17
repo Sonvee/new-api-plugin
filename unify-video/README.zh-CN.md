@@ -57,14 +57,11 @@ New API 负责公开任务 ID、轮询、鉴权、任务存储、计费和成片
 插件会为每个任务上报以下用量事实：
 
 - `seconds` 是请求中的 `duration_seconds`。
-- `resolution` 在请求省略 `resolution` 时为 `auto`。常见分辨率会归一为独立枚举值，包括 `360p`、`480p`、`540p`、`576p`、`720p`、`768p`、`1080p`、`1440p`、`2k`、`2160p` 和 `4k`，其他分辨率使用 `other`。这只影响计费事实，不限制请求中可传的分辨率字符串。
+- `resolution` 在请求省略 `resolution` 时为 `auto`。主流分辨率会归一为独立枚举值，包括 `480p`、`720p`、`768p`、`1080p` 和 `2k`，其他分辨率使用 `other`。这只影响计费事实，不限制请求中可传的分辨率字符串。
 - `image_count`、`video_count`、`audio_count` 分别统计 `media_inputs` 中对应类型的素材数量。图片数量包含参考图、首帧图和尾帧图。
-- `media_count` 统计 `media_inputs` 的全部条目，也包含未来协议扩展的其他素材类型。
-- `reference_image_count`、`reference_video_count`、`reference_audio_count` 分别统计普通参考图、参考视频和参考音频，便于某些模型只对这些素材单独加价。
-- `first_frame_count` 和 `last_frame_count` 分别统计首帧、尾帧图片，避免把它们和普通参考图强制使用同一个价格。
 - `generate_audio` 分为 `unspecified`、`enabled`、`disabled`。这样没有传 `options.generate_audio` 时不会被误认为关闭音轨，也可以让需要区分音轨价格的模型按明确开启或关闭状态计费。
 
-请根据实际模型使用的计费规则配置渠道提供方表达式。任务计费编辑器可以先按 `resolution` 创建不同分辨率档位，再把 `u("seconds")` 与素材数量字段组合。比如一个模型可以按 480p、720p、1080p 分别设置不同的每秒单价，再额外叠加 `u("reference_image_count")`、`u("reference_video_count")` 或 `u("reference_audio_count")`。只按时长收费的模型仍然只需要使用 `u("seconds")`。
+请根据实际模型使用的计费规则配置渠道提供方表达式。任务计费编辑器可以先按 `resolution` 创建不同分辨率档位，再把 `u("seconds")` 与素材数量字段组合。比如一个模型可以按 480p、720p、1080p 分别设置不同的每秒单价，再按需叠加 `u("image_count")`、`u("video_count")` 或 `u("audio_count")`。其中 `image_count` 统一统计普通参考图、首帧图和尾帧图。只按时长收费的模型仍然只需要使用 `u("seconds")`。
 
 插件不设置价格，也不施加模型专属的素材数量限制。每个已配置模型和渠道提供方的表达式由网关管理员单独设置。
 

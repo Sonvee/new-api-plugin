@@ -352,12 +352,6 @@
         "image_count": 0,
         "video_count": 0,
         "audio_count": 0,
-        "media_count": 0,
-        "reference_image_count": 0,
-        "reference_video_count": 0,
-        "reference_audio_count": 0,
-        "first_frame_count": 0,
-        "last_frame_count": 0,
         "generate_audio": "unspecified"
       }
     },
@@ -382,12 +376,6 @@
         "image_count": 2,
         "video_count": 1,
         "audio_count": 1,
-        "media_count": 4,
-        "reference_image_count": 1,
-        "reference_video_count": 1,
-        "reference_audio_count": 1,
-        "first_frame_count": 0,
-        "last_frame_count": 1,
         "generate_audio": "unspecified"
       }
     },
@@ -401,12 +389,6 @@
         "image_count": 0,
         "video_count": 0,
         "audio_count": 0,
-        "media_count": 0,
-        "reference_image_count": 0,
-        "reference_video_count": 0,
-        "reference_audio_count": 0,
-        "first_frame_count": 0,
-        "last_frame_count": 0,
         "generate_audio": "unspecified"
       }
     },
@@ -420,12 +402,6 @@
         "image_count": 0,
         "video_count": 0,
         "audio_count": 0,
-        "media_count": 0,
-        "reference_image_count": 0,
-        "reference_video_count": 0,
-        "reference_audio_count": 0,
-        "first_frame_count": 0,
-        "last_frame_count": 0,
         "generate_audio": "disabled"
       }
     },
