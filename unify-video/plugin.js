@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_unify-video',
   name: { en: 'Unify Video', zh: '统一视频' },
-  version: '0.2.0',
+  version: '0.2.1',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI video channel for normalized third-party video APIs',
@@ -37,10 +37,6 @@ export const meta = {
       unit: 'count',
       description: { en: 'Reference audio unit price', zh: '参考音频单价' },
     },
-    generate_audio: {
-      enum: ['unspecified', 'enabled', 'disabled'],
-      description: { en: 'Generated audio mode', zh: '生成音轨模式' },
-    },
   },
   usageExamples: [
     {
@@ -51,7 +47,6 @@ export const meta = {
         image_count: 0,
         video_count: 0,
         audio_count: 0,
-        generate_audio: 'unspecified',
       },
     },
     {
@@ -62,7 +57,6 @@ export const meta = {
         image_count: 2,
         video_count: 1,
         audio_count: 1,
-        generate_audio: 'enabled',
       },
     },
   ],
@@ -158,13 +152,6 @@ function countMediaInputs(value, kind) {
     if (!item || typeof item.kind !== 'string') return count;
     return item.kind.trim().toLowerCase() === kind ? count + 1 : count;
   }, 0);
-}
-
-function resolveGenerateAudio(options) {
-  if (!options || typeof options !== 'object' || Array.isArray(options)) return 'unspecified';
-  if (options.generate_audio === true) return 'enabled';
-  if (options.generate_audio === false) return 'disabled';
-  return 'unspecified';
 }
 
 function normalizeRequestBody(value, model) {
@@ -281,7 +268,6 @@ export function extractUsage(ctx) {
     image_count: countMediaInputs(body.media_inputs, 'image'),
     video_count: countMediaInputs(body.media_inputs, 'video'),
     audio_count: countMediaInputs(body.media_inputs, 'audio'),
-    generate_audio: resolveGenerateAudio(body.options),
   };
 }
 

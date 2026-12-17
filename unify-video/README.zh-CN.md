@@ -59,7 +59,6 @@ New API 负责公开任务 ID、轮询、鉴权、任务存储、计费和成片
 - `seconds` 是请求中的 `duration_seconds`。
 - `resolution` 在请求省略 `resolution` 时为 `auto`。主流分辨率会归一为独立枚举值，包括 `480p`、`720p`、`768p`、`1080p` 和 `2k`，其他分辨率使用 `other`。这只影响计费事实，不限制请求中可传的分辨率字符串。
 - `image_count`、`video_count`、`audio_count` 分别统计 `media_inputs` 中对应类型的素材数量。图片数量包含参考图、首帧图和尾帧图。
-- `generate_audio` 分为 `unspecified`、`enabled`、`disabled`。这样没有传 `options.generate_audio` 时不会被误认为关闭音轨，也可以让需要区分音轨价格的模型按明确开启或关闭状态计费。
 
 请根据实际模型使用的计费规则配置渠道提供方表达式。任务计费编辑器可以先按 `resolution` 创建不同分辨率档位，再把 `u("seconds")` 与素材数量字段组合。比如一个模型可以按 480p、720p、1080p 分别设置不同的每秒单价，再按需叠加 `u("image_count")`、`u("video_count")` 或 `u("audio_count")`。其中 `image_count` 统一统计普通参考图、首帧图和尾帧图。只按时长收费的模型仍然只需要使用 `u("seconds")`。
 

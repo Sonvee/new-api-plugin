@@ -61,7 +61,6 @@ The plugin reports these usage facts for every task:
 - `seconds` is the requested `duration_seconds`.
 - `resolution` is `auto` when omitted. Mainstream values are normalized to independent enum values including `480p`, `720p`, `768p`, `1080p`, and `2k`; other values use `other`. This affects billing facts only and does not restrict request resolution strings.
 - `image_count`, `video_count`, and `audio_count` count the corresponding entries in `media_inputs`. Image counts include reference images and first or last frame images.
-- `generate_audio` is `unspecified`, `enabled`, or `disabled`, preserving the difference between an omitted upstream option and an explicit audio-generation choice.
 
 Configure the provider billing expression with the fields your upstream model uses. The task billing editor can create separate resolution tiers and combine `u("seconds")` with `u("image_count")`, `u("video_count")`, or `u("audio_count")`. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. A duration-only model can continue to use only `u("seconds")`.
 
