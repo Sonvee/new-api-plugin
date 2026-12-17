@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_unify-video',
   name: { en: 'Unify Video', zh: '统一视频' },
-  version: '0.1.0',
+  version: '0.2.0',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI video channel for normalized third-party video APIs',
@@ -16,11 +16,97 @@ export const meta = {
     seconds: {
       type: 'number',
       unit: 'second',
-      description: { en: 'Requested video duration', zh: '请求的视频时长' },
+      description: { en: 'Video generation unit price', zh: '视频生成单价' },
+    },
+    resolution: {
+      enum: ['auto', '360p', '480p', '540p', '576p', '720p', '768p', '1080p', '1440p', '2k', '2160p', '4k', 'other'],
+      description: { en: 'Output video resolution', zh: '输出视频分辨率' },
+    },
+    image_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Reference image unit price', zh: '参考图片单价' },
+    },
+    video_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Reference video unit price', zh: '参考视频单价' },
+    },
+    audio_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Reference audio unit price', zh: '参考音频单价' },
+    },
+    media_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Reference media unit price', zh: '参考素材单价' },
+    },
+    reference_image_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Reference image unit price', zh: '普通参考图片单价' },
+    },
+    reference_video_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Reference video unit price', zh: '普通参考视频单价' },
+    },
+    reference_audio_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Reference audio unit price', zh: '普通参考音频单价' },
+    },
+    first_frame_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'First-frame image unit price', zh: '首帧图片单价' },
+    },
+    last_frame_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Last-frame image unit price', zh: '尾帧图片单价' },
+    },
+    generate_audio: {
+      enum: ['unspecified', 'enabled', 'disabled'],
+      description: { en: 'Generated audio mode', zh: '生成音轨模式' },
     },
   },
   usageExamples: [
-    { label: '5-second video', facts: { seconds: 5 } },
+    {
+      label: '5-second 720p text-to-video',
+      facts: {
+        seconds: 5,
+        resolution: '720p',
+        image_count: 0,
+        video_count: 0,
+        audio_count: 0,
+        media_count: 0,
+        reference_image_count: 0,
+        reference_video_count: 0,
+        reference_audio_count: 0,
+        first_frame_count: 0,
+        last_frame_count: 0,
+        generate_audio: 'unspecified',
+      },
+    },
+    {
+      label: '6-second 1080p with references',
+      facts: {
+        seconds: 6,
+        resolution: '1080p',
+        image_count: 2,
+        video_count: 1,
+        audio_count: 1,
+        media_count: 4,
+        reference_image_count: 2,
+        reference_video_count: 1,
+        reference_audio_count: 1,
+        first_frame_count: 0,
+        last_frame_count: 0,
+        generate_audio: 'enabled',
+      },
+    },
   ],
   auth: 'api_key',
   keyHint: {
@@ -95,6 +181,44 @@ function validateMediaInputs(value) {
       throw new Error('media_inputs[].url must use HTTPS');
     }
   }
+}
+
+function normalizeUsageResolution(value) {
+  if (value == null || !String(value).trim()) return 'auto';
+
+  const normalized = String(value).trim().toLowerCase();
+  const knownValues = [
+    '360p', '480p', '540p', '576p', '720p', '768p', '1080p',
+    '1440p', '2k', '2160p', '4k',
+  ];
+  return knownValues.includes(normalized) ? normalized : 'other';
+}
+
+function countMediaInputs(value, kind) {
+  if (!Array.isArray(value)) return 0;
+
+  return value.reduce((count, item) => {
+    if (!item || typeof item.kind !== 'string') return count;
+    return item.kind.trim().toLowerCase() === kind ? count + 1 : count;
+  }, 0);
+}
+
+function countMediaRole(value, kind, role) {
+  if (!Array.isArray(value)) return 0;
+
+  return value.reduce((count, item) => {
+    if (!item || typeof item.kind !== 'string' || typeof item.role !== 'string') return count;
+    const itemKind = item.kind.trim().toLowerCase();
+    const itemRole = item.role.trim().toLowerCase();
+    return itemKind === kind && itemRole === role ? count + 1 : count;
+  }, 0);
+}
+
+function resolveGenerateAudio(options) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) return 'unspecified';
+  if (options.generate_audio === true) return 'enabled';
+  if (options.generate_audio === false) return 'disabled';
+  return 'unspecified';
 }
 
 function normalizeRequestBody(value, model) {
@@ -202,7 +326,23 @@ export function parseTaskResult(ctx, body) {
 
 export function extractUsage(ctx) {
   const body = requireObject(ctx.requestBody, 'request body');
-  return { seconds: validateDuration(body.duration_seconds) };
+  validateResolution(body.resolution);
+  validateMediaInputs(body.media_inputs);
+
+  return {
+    seconds: validateDuration(body.duration_seconds),
+    resolution: normalizeUsageResolution(body.resolution),
+    image_count: countMediaInputs(body.media_inputs, 'image'),
+    video_count: countMediaInputs(body.media_inputs, 'video'),
+    audio_count: countMediaInputs(body.media_inputs, 'audio'),
+    media_count: Array.isArray(body.media_inputs) ? body.media_inputs.length : 0,
+    reference_image_count: countMediaRole(body.media_inputs, 'image', 'reference'),
+    reference_video_count: countMediaRole(body.media_inputs, 'video', 'reference'),
+    reference_audio_count: countMediaRole(body.media_inputs, 'audio', 'audio_reference'),
+    first_frame_count: countMediaRole(body.media_inputs, 'image', 'first_frame'),
+    last_frame_count: countMediaRole(body.media_inputs, 'image', 'last_frame'),
+    generate_audio: resolveGenerateAudio(body.options),
+  };
 }
 
 export function listArtifacts(task) {
