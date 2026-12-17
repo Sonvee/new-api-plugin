@@ -81,12 +81,11 @@ async function main(params) {
                 },
             );
             const content = unwrap(contentResponse);
-            const url = await utils.toPublicUrl(content);
 
             return {
                 status: "completed",
                 result: {
-                    url,
+                    blob: content,
                 },
             };
         }
