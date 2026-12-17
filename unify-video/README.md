@@ -58,11 +58,15 @@ The plugin always sends `version: "video.v1"` upstream.
 
 The plugin reports these usage facts for every task:
 
+- `image_count` counts reference-image entries in `media_inputs`, including first-frame and last-frame images.
+- `video_count` counts reference-video entries in `media_inputs`.
+- `audio_count` counts reference-audio entries in `media_inputs`.
 - `seconds` is the requested `duration_seconds`.
-- `resolution` is `auto` when omitted. Mainstream values are normalized to independent enum values including `480p`, `720p`, `768p`, `1080p`, and `2k`; other values use `other`. This affects billing facts only and does not restrict request resolution strings.
-- `image_count`, `video_count`, and `audio_count` count the corresponding entries in `media_inputs`. Image counts include reference images and first or last frame images.
+- `surcharge_count` is always `1`, representing one per-request surcharge slot. Set its provider price to zero when a model has no fixed surcharge.
 
-Configure the provider billing expression with the fields your upstream model uses. The task billing editor can create separate resolution tiers and combine `u("seconds")` with `u("image_count")`, `u("video_count")`, or `u("audio_count")`. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. A duration-only model can continue to use only `u("seconds")`.
+When `resolution` is one of `480p`, `720p`, `768p`, `1080p`, or `2k`, the plugin reports it as a billing condition. Omitted or unsupported resolution strings remain valid request values and are forwarded upstream without a resolution billing fact.
+
+Configure the provider billing expression with the fields your upstream model uses. The task billing editor can create separate resolution tiers and order the numeric prices as `image_count`, `video_count`, `audio_count`, `seconds`, and `surcharge_count`. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. A duration-only model can use only `seconds` and set the other prices to zero.
 
 The plugin does not set prices or impose model-specific media limits. The gateway administrator chooses the expression for each configured model and provider variant.
 

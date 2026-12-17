@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_unify-video',
   name: { en: 'Unify Video', zh: '统一视频' },
-  version: '0.2.1',
+  version: '0.2.2',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI video channel for normalized third-party video APIs',
@@ -13,14 +13,9 @@ export const meta = {
   fetchMode: 'per_task',
   protocols: [{ name: 'openai_video', models: ['unify-video'] }],
   usageSchema: {
-    seconds: {
-      type: 'number',
-      unit: 'second',
-      description: { en: 'Video generation unit price', zh: '视频生成单价' },
-    },
     resolution: {
-      enum: ['auto', '480p', '720p', '768p', '1080p', '2k', 'other'],
-      description: { en: 'Output video resolution', zh: '输出视频分辨率' },
+      enum: ['480p', '720p', '768p', '1080p', '2k'],
+      description: { en: 'Video resolution', zh: '视频分辨率' },
     },
     image_count: {
       type: 'number',
@@ -37,26 +32,38 @@ export const meta = {
       unit: 'count',
       description: { en: 'Reference audio unit price', zh: '参考音频单价' },
     },
+    seconds: {
+      type: 'number',
+      unit: 'second',
+      description: { en: 'Video generation unit price', zh: '视频生成单价' },
+    },
+    surcharge_count: {
+      type: 'number',
+      unit: 'count',
+      description: { en: 'Additional charge', zh: '加收费用' },
+    },
   },
   usageExamples: [
     {
       label: '5-second 720p text-to-video',
       facts: {
-        seconds: 5,
         resolution: '720p',
         image_count: 0,
         video_count: 0,
         audio_count: 0,
+        seconds: 5,
+        surcharge_count: 1,
       },
     },
     {
       label: '6-second 1080p with references',
       facts: {
-        seconds: 6,
         resolution: '1080p',
         image_count: 2,
         video_count: 1,
         audio_count: 1,
+        seconds: 6,
+        surcharge_count: 1,
       },
     },
   ],
@@ -136,13 +143,11 @@ function validateMediaInputs(value) {
 }
 
 function normalizeUsageResolution(value) {
-  if (value == null || !String(value).trim()) return 'auto';
+  if (value == null || !String(value).trim()) return null;
 
   const normalized = String(value).trim().toLowerCase();
-  const knownValues = [
-    '480p', '720p', '768p', '1080p', '2k',
-  ];
-  return knownValues.includes(normalized) ? normalized : 'other';
+  const knownValues = ['480p', '720p', '768p', '1080p', '2k'];
+  return knownValues.includes(normalized) ? normalized : null;
 }
 
 function countMediaInputs(value, kind) {
@@ -263,11 +268,14 @@ export function extractUsage(ctx) {
   validateMediaInputs(body.media_inputs);
 
   return {
-    seconds: validateDuration(body.duration_seconds),
-    resolution: normalizeUsageResolution(body.resolution),
     image_count: countMediaInputs(body.media_inputs, 'image'),
     video_count: countMediaInputs(body.media_inputs, 'video'),
     audio_count: countMediaInputs(body.media_inputs, 'audio'),
+    seconds: validateDuration(body.duration_seconds),
+    surcharge_count: 1,
+    ...(normalizeUsageResolution(body.resolution)
+      ? { resolution: normalizeUsageResolution(body.resolution) }
+      : {}),
   };
 }
 

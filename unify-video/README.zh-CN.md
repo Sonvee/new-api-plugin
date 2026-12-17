@@ -56,11 +56,15 @@ New API 负责公开任务 ID、轮询、鉴权、任务存储、计费和成片
 
 插件会为每个任务上报以下用量事实：
 
+- `image_count` 统计 `media_inputs` 中的参考图片数量，其中也包含首帧图和尾帧图。
+- `video_count` 统计 `media_inputs` 中的参考视频数量。
+- `audio_count` 统计 `media_inputs` 中的参考音频数量。
 - `seconds` 是请求中的 `duration_seconds`。
-- `resolution` 在请求省略 `resolution` 时为 `auto`。主流分辨率会归一为独立枚举值，包括 `480p`、`720p`、`768p`、`1080p` 和 `2k`，其他分辨率使用 `other`。这只影响计费事实，不限制请求中可传的分辨率字符串。
-- `image_count`、`video_count`、`audio_count` 分别统计 `media_inputs` 中对应类型的素材数量。图片数量包含参考图、首帧图和尾帧图。
+- `surcharge_count` 始终为 `1`，代表一次任务的固定加收计费项。没有固定加收费用的模型可以把该项价格设置为零。
 
-请根据实际模型使用的计费规则配置渠道提供方表达式。任务计费编辑器可以先按 `resolution` 创建不同分辨率档位，再把 `u("seconds")` 与素材数量字段组合。比如一个模型可以按 480p、720p、1080p 分别设置不同的每秒单价，再按需叠加 `u("image_count")`、`u("video_count")` 或 `u("audio_count")`。其中 `image_count` 统一统计普通参考图、首帧图和尾帧图。只按时长收费的模型仍然只需要使用 `u("seconds")`。
+当 `resolution` 是 `480p`、`720p`、`768p`、`1080p` 或 `2k` 时，插件会把它作为计费条件上报。省略分辨率或传入其他分辨率仍然可以正常请求，上游字段会继续透传，但不会产生分辨率计费事实。
+
+请根据实际模型使用的计费规则配置渠道提供方表达式。任务计费编辑器中的数值价格顺序为 `image_count`、`video_count`、`audio_count`、`seconds` 和 `surcharge_count`。其中 `image_count` 统一统计普通参考图、首帧图和尾帧图。只按时长收费的模型可以只配置 `seconds`，并把其他价格设置为零。
 
 插件不设置价格，也不施加模型专属的素材数量限制。每个已配置模型和渠道提供方的表达式由网关管理员单独设置。
 
