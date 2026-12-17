@@ -350,8 +350,7 @@
         "image_count": 0,
         "video_count": 0,
         "audio_count": 0,
-        "seconds": 6,
-        "surcharge_count": 1
+        "seconds": 6
       }
     },
     {
@@ -374,7 +373,6 @@
         "video_count": 1,
         "audio_count": 1,
         "seconds": 6,
-        "surcharge_count": 1,
         "resolution": "1080p"
       }
     },
@@ -386,14 +384,13 @@
         "image_count": 0,
         "video_count": 0,
         "audio_count": 0,
-        "seconds": 6,
-        "surcharge_count": 1
+        "seconds": 6
       }
     },
     {
       "name": "success exposes video artifact",
       "hook": "listArtifacts",
-      "args": [{"taskId": "task_abc123", "status": "SUCCESS", "action": "video", "data": {}, "producerVersion": "0.2.2"}],
+      "args": [{"taskId": "task_abc123", "status": "SUCCESS", "action": "video", "data": {}, "producerVersion": "0.2.3"}],
       "expected": [{"key": "video", "type": "video", "mimeType": "video/mp4"}]
     }
   ]

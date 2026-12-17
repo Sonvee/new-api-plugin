@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_unify-video',
   name: { en: 'Unify Video', zh: '统一视频' },
-  version: '0.2.2',
+  version: '0.2.3',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI video channel for normalized third-party video APIs',
@@ -37,11 +37,6 @@ export const meta = {
       unit: 'second',
       description: { en: 'Video generation unit price', zh: '视频生成单价' },
     },
-    surcharge_count: {
-      type: 'number',
-      unit: 'count',
-      description: { en: 'Additional charge', zh: '加收费用' },
-    },
   },
   usageExamples: [
     {
@@ -52,7 +47,6 @@ export const meta = {
         video_count: 0,
         audio_count: 0,
         seconds: 5,
-        surcharge_count: 1,
       },
     },
     {
@@ -63,7 +57,6 @@ export const meta = {
         video_count: 1,
         audio_count: 1,
         seconds: 6,
-        surcharge_count: 1,
       },
     },
   ],
@@ -272,7 +265,6 @@ export function extractUsage(ctx) {
     video_count: countMediaInputs(body.media_inputs, 'video'),
     audio_count: countMediaInputs(body.media_inputs, 'audio'),
     seconds: validateDuration(body.duration_seconds),
-    surcharge_count: 1,
     ...(normalizeUsageResolution(body.resolution)
       ? { resolution: normalizeUsageResolution(body.resolution) }
       : {}),

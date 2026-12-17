@@ -62,11 +62,10 @@ The plugin reports these usage facts for every task:
 - `video_count` counts reference-video entries in `media_inputs`.
 - `audio_count` counts reference-audio entries in `media_inputs`.
 - `seconds` is the requested `duration_seconds`.
-- `surcharge_count` is always `1`, representing one per-request surcharge slot. Set its provider price to zero when a model has no fixed surcharge.
 
 When `resolution` is one of `480p`, `720p`, `768p`, `1080p`, or `2k`, the plugin reports it as a billing condition. Omitted or unsupported resolution strings remain valid request values and are forwarded upstream without a resolution billing fact.
 
-Configure the provider billing expression with the fields your upstream model uses. The task billing editor can create separate resolution tiers and order the numeric prices as `image_count`, `video_count`, `audio_count`, `seconds`, and `surcharge_count`. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. A duration-only model can use only `seconds` and set the other prices to zero.
+Configure the provider billing expression with the fields your upstream model uses. The plugin-provided numeric prices are ordered as `image_count`, `video_count`, `audio_count`, and `seconds`, corresponding to reference image, reference video, reference audio, and video generation pricing. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. New API's built-in additional-charge field remains available directly in the billing editor and does not need a plugin usage field.
 
 The plugin does not set prices or impose model-specific media limits. The gateway administrator chooses the expression for each configured model and provider variant.
 
