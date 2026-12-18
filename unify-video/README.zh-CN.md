@@ -11,14 +11,15 @@ locale: zh-CN
 
 - 默认 Base URL 为 `https://api.yy2img.ai`。
 - 渠道密钥会作为 `Authorization: Bearer <key>` 发送给上游。
-- 插件 manifest 只声明一个内部路由锚点 `unify-video`，用于让 New API 识别该 Task Plugin 能处理视频请求。
-- 在渠道的模型列表中填写你实际要对外使用的模型名，例如 `官网GW-低价-wan-3.0`、`kling-video-v4-1080p` 或其他模型。
-- 在渠道的 `model_mapping` 中把这些模型名映射到 `unify-video`。例如把 `官网GW-低价-wan-3.0` 映射为 `unify-video`。
-- 插件收到请求后会识别这种路由映射，并把客户端原始模型名重新写入上游请求的 `model` 字段，因此无需把几十或几百个真实模型写进 `meta.models`。
+- manifest 保留 `unify-video` 作为兼容项。OpenAI 视频协议声明没有按模型名做范围限制，因此渠道中的客户端模型名无需逐一写入插件。
+- 在渠道模型列表中填写客户端要调用的名称。
+- 在 `model_mapping` 中把每个客户端名称直接映射到上游模型 ID，例如 `minimax-h3 -> minimax-h3-lh`、`wan-3.0 -> 官网GW-低价-wan-3.0`。
+- 客户端调用 `minimax-h3` 或 `wan-3.0` 时，New API 会把映射目标放入 `ctx.upstreamModel`，插件将其作为上游请求的 `model` 字段发送。
+- 后续增加客户端模型名和上游映射时，只需修改渠道配置，无需更新插件。
 - 插件不维护上游模型白名单，只要模型实现相同的归一化协议，就可以通过同一个渠道使用。
 - 随仓库附带的四个模型文档只用于验证归一化协议的一致性。模型自身的时长、分辨率、素材数量和其他能力限制仍由上游服务决定。
 
-推荐的配置方式是让渠道中的真实模型名映射到 `unify-video`。例如 `官网GW-低价-wan-3.0 -> unify-video`。New API 会把客户端请求的真实模型名保留在 `ctx.model`，把路由锚点放在 `ctx.upstreamModel`。插件检测到这种映射后，会把 `ctx.model` 作为上游请求的 `model` 字段发送，因此客户端和第三方站点都继续使用真实模型名。插件也兼容原来的反向映射方式，即 `unify-video -> 真实上游模型 ID`。
+New API 会把客户端调用的名称放在 `ctx.model`，把 `model_mapping` 配置的目标名称放在 `ctx.upstreamModel`。插件使用映射后的名称填写上游请求的 `model` 字段，因此同一个渠道可以让多个客户端模型名分别映射到不同上游模型。
 
 ## 网关接口
 
@@ -74,7 +75,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "unify-video",
+    "model": "wan-3.0",
     "prompt": "清晨湖面，一只纸船缓缓漂过。",
     "duration_seconds": 5,
     "resolution": "1080p",
@@ -86,7 +87,7 @@ curl https://gateway.example.com/v1/videos \
 
 ```json
 {
-  "model": "unify-video",
+  "model": "wan-3.0",
   "prompt": "保持纸船纹理，让它穿过石桥。",
   "duration_seconds": 6,
   "resolution": "720p",
@@ -105,7 +106,7 @@ curl https://gateway.example.com/v1/videos \
 
 ```json
 {
-  "model": "unify-video",
+  "model": "wan-3.0",
   "prompt": "一只纸船缓缓漂过安静的湖面。",
   "duration_seconds": 6,
   "resolution": "768p",

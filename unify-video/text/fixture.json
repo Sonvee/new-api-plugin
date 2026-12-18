@@ -1,16 +1,16 @@
 {
   "cases": [
     {
-      "name": "client model alias mapped to routing anchor is restored upstream",
+      "name": "client model alias maps directly to its upstream model",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "官网GW-低价-wan-3.0",
-        "upstreamModel": "unify-video",
+        "model": "minimax-h3",
+        "upstreamModel": "minimax-h3-lh",
         "baseUrl": "https://api.yy2img.ai/",
         "authHeader": "Bearer example-key",
         "requestBody": {
           "version": "video.v1",
-          "model": "官网GW-低价-wan-3.0",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "resolution": "1080p",
@@ -26,7 +26,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "官网GW-低价-wan-3.0",
+          "model": "minimax-h3-lh",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "resolution": "1080p",
@@ -35,16 +35,16 @@
       }
     },
     {
-      "name": "mapped model is sent upstream",
+      "name": "wan model alias maps to its upstream model",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "unify-video",
-        "upstreamModel": "vendor-video-model-a",
+        "model": "wan-3.0",
+        "upstreamModel": "官网GW-低价-wan-3.0",
         "baseUrl": "https://api.yy2img.ai/",
         "authHeader": "Bearer example-key",
         "requestBody": {
           "version": "video.v1",
-          "model": "unify-video",
+          "model": "wan-3.0",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "resolution": "1080p",
@@ -60,7 +60,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "vendor-video-model-a",
+          "model": "官网GW-低价-wan-3.0",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "resolution": "1080p",
@@ -390,7 +390,7 @@
     {
       "name": "success exposes video artifact",
       "hook": "listArtifacts",
-      "args": [{"taskId": "task_abc123", "status": "SUCCESS", "action": "video", "data": {}, "producerVersion": "0.2.3"}],
+      "args": [{"taskId": "task_abc123", "status": "SUCCESS", "action": "video", "data": {}, "producerVersion": "0.2.4"}],
       "expected": [{"key": "video", "type": "video", "mimeType": "video/mp4"}]
     }
   ]

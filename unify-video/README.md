@@ -13,14 +13,15 @@ Create a **Task Plugin** channel and bind `sonvee_unify-video`.
 
 - Default Base URL is `https://api.yy2img.ai`.
 - The channel key is sent upstream as `Authorization: Bearer <key>`.
-- The plugin manifest declares `unify-video` as an internal routing anchor so New API can identify requests handled by this Task Plugin.
-- Put the real client-facing model names you want to use in the channel model list, such as `官网GW-低价-wan-3.0`, `kling-video-v4-1080p`, or any other compatible model.
-- In the channel `model_mapping`, map each of those model names to `unify-video`. For example, map `官网GW-低价-wan-3.0` to `unify-video`.
-- The plugin recognizes this routing mapping and restores the original client model name in the upstream `model` field, so dozens or hundreds of real model IDs do not need to be hard-coded into `meta.models`.
+- The manifest keeps `unify-video` as a compatibility entry. Its OpenAI video protocol claim has no per-model restriction, so channel model names do not need to be declared in the plugin.
+- Add the names clients will use to the channel model list.
+- Map each client-facing name directly to the upstream model ID in `model_mapping`, for example `minimax-h3 -> minimax-h3-lh` and `wan-3.0 -> 官网GW-低价-wan-3.0`.
+- Clients call `minimax-h3` or `wan-3.0`; New API passes the mapping target in `ctx.upstreamModel`, and the plugin sends that value as the upstream request's `model`.
+- Add further client-facing names and upstream mappings in the channel configuration. No plugin update is needed for new model names.
 - The plugin does not maintain an upstream model whitelist. Any model implementing the same normalized protocol can use the same channel.
 - The four model IDs in the bundled upstream documents are protocol-validation examples only. Their model-specific limits remain the upstream service's responsibility.
 
-The recommended setup maps each real client-facing model name to `unify-video`. For example, map `官网GW-低价-wan-3.0 -> unify-video`. New API keeps the original client model name in `ctx.model` and places the routing anchor in `ctx.upstreamModel`. The plugin detects this mapping and sends `ctx.model` as the upstream `model` field, so both clients and the third-party service continue to use the real model name. The plugin also remains compatible with the older reverse mapping form, `unify-video -> real upstream model ID`.
+New API keeps the client-facing name in `ctx.model` and places the `model_mapping` target in `ctx.upstreamModel`. The plugin uses the mapped name for the upstream `model` field, so each client-facing name configured on the channel can target a different upstream model.
 
 ## Gateway endpoint
 
@@ -76,7 +77,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "unify-video",
+    "model": "wan-3.0",
     "prompt": "A paper boat drifts across a quiet lake at sunrise.",
     "duration_seconds": 5,
     "resolution": "1080p",
@@ -88,7 +89,7 @@ For image guidance:
 
 ```json
 {
-  "model": "unify-video",
+  "model": "wan-3.0",
   "prompt": "Keep the paper boat texture and move it under the bridge.",
   "duration_seconds": 6,
   "resolution": "720p",
@@ -107,7 +108,7 @@ An upstream-specific option example:
 
 ```json
 {
-  "model": "unify-video",
+  "model": "wan-3.0",
   "prompt": "A paper boat drifts across a quiet lake.",
   "duration_seconds": 6,
   "resolution": "768p",

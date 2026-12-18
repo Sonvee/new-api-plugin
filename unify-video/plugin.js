@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_unify-video',
   name: { en: 'Unify Video', zh: '统一视频' },
-  version: '0.2.3',
+  version: '0.2.4',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI video channel for normalized third-party video APIs',
@@ -11,7 +11,7 @@ export const meta = {
   baseUrl: 'https://api.yy2img.ai',
   models: ['unify-video'],
   fetchMode: 'per_task',
-  protocols: [{ name: 'openai_video', models: ['unify-video'] }],
+  protocols: ['openai_video'],
   usageSchema: {
     resolution: {
       enum: ['480p', '720p', '768p', '1080p', '2k'],
