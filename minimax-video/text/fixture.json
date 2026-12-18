@@ -1,0 +1,185 @@
+{
+  "cases": [
+    {
+      "name": "mapped MiniMax-H3 model submits at 480p",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "upstreamModel": "minimax-h3-lh",
+        "baseUrl": "https://api.yy2img.ai/",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "prompt": "A quiet lake at sunrise",
+          "duration_seconds": 5,
+          "resolution": "480p"
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "minimax-h3-lh",
+          "prompt": "A quiet lake at sunrise",
+          "duration_seconds": 5,
+          "resolution": "480p"
+        }
+      }
+    },
+    {
+      "name": "768p resolution is accepted",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "prompt": "A quiet lake at sunrise",
+          "duration_seconds": 6,
+          "resolution": "768p"
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake at sunrise",
+          "duration_seconds": 6,
+          "resolution": "768p"
+        }
+      }
+    },
+    {
+      "name": "unsupported resolution is rejected",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "resolution": "720p"
+        }
+      }],
+      "expectedError": "resolution must be 480p or 768p"
+    },
+    {
+      "name": "unsupported client model is rejected",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "other-model",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5
+        }
+      }],
+      "expectedError": "model must be MiniMax-H3"
+    },
+    {
+      "name": "submit response requires a task id",
+      "hook": "parseSubmitResponse",
+      "args": [{}, {"statusCode": 200, "headers": {}, "body": {"status": "queued"}}],
+      "expectedError": "submit response id must be a non-empty string"
+    },
+    {
+      "name": "submit response returns task id",
+      "hook": "parseSubmitResponse",
+      "args": [{}, {"statusCode": 200, "headers": {}, "body": {"id": "task_abc123", "status": "queued"}}],
+      "expected": {"taskId": "task_abc123", "taskData": {"id": "task_abc123", "status": "queued"}}
+    },
+    {
+      "name": "queued status",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "queued"}, {"status": 200, "headers": {}}],
+      "expected": {"status": "QUEUED"}
+    },
+    {
+      "name": "in progress status",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "in_progress"}, {"status": 200, "headers": {}}],
+      "expected": {"status": "IN_PROGRESS"}
+    },
+    {
+      "name": "completed status",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "completed"}, {"status": 200, "headers": {}}],
+      "expected": {"status": "SUCCESS"}
+    },
+    {
+      "name": "failed status carries reason",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "failed", "error": {"message": "vendor rejected request"}}, {"status": 200, "headers": {}}],
+      "expected": {"status": "FAILURE", "reason": "vendor rejected request"}
+    },
+    {
+      "name": "cancelled status is a failure",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "cancelled"}, {"status": 200, "headers": {}}],
+      "expected": {"status": "FAILURE", "reason": "Video task cancelled"}
+    },
+    {
+      "name": "canceled status is a failure",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "canceled"}, {"status": 200, "headers": {}}],
+      "expected": {"status": "FAILURE", "reason": "Video task canceled"}
+    },
+    {
+      "name": "expired status is a failure",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "expired"}, {"status": 200, "headers": {}}],
+      "expected": {"status": "FAILURE", "reason": "Video task expired"}
+    },
+    {
+      "name": "unknown status remains unknown",
+      "hook": "parseTaskResult",
+      "args": [{}, {"status": "unexpected"}, {"status": 200, "headers": {}}],
+      "expected": {"status": "UNKNOWN"}
+    },
+    {
+      "name": "usage keeps zero counts and reports resolution",
+      "hook": "extractUsage",
+      "args": [{"requestBody": {"duration_seconds": 5, "resolution": "480p"}}],
+      "expected": {
+        "image_count": 0,
+        "video_count": 0,
+        "audio_count": 0,
+        "seconds": 5,
+        "resolution": "480p"
+      }
+    },
+    {
+      "name": "usage counts media inputs and reports 768p",
+      "hook": "extractUsage",
+      "args": [{"requestBody": {
+        "duration_seconds": 6,
+        "resolution": "768p",
+        "media_inputs": [
+          {"kind": "image", "role": "reference", "url": "https://media.example.org/a.jpg"},
+          {"kind": "audio", "role": "reference", "url": "https://media.example.org/a.mp3"}
+        ]
+      }}],
+      "expected": {
+        "image_count": 1,
+        "video_count": 0,
+        "audio_count": 1,
+        "seconds": 6,
+        "resolution": "768p"
+      }
+    },
+    {
+      "name": "success exposes video artifact",
+      "hook": "listArtifacts",
+      "args": [{"taskId": "task_abc123", "status": "SUCCESS", "action": "video", "data": {}, "producerVersion": "1.0.0"}],
+      "expected": [{"key": "video", "type": "video", "mimeType": "video/mp4"}]
+    }
+  ]
+}
