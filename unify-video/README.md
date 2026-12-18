@@ -13,15 +13,15 @@ Create a **Task Plugin** channel and bind `sonvee_unify-video`.
 
 - Default Base URL is `https://api.yy2img.ai`.
 - The channel key is sent upstream as `Authorization: Bearer <key>`.
-- The manifest keeps `unify-video` as a compatibility entry. Its OpenAI video protocol claim has no per-model restriction, so channel model names do not need to be declared in the plugin.
-- Add the names clients will use to the channel model list.
-- Map each client-facing name directly to the upstream model ID in `model_mapping`, for example `minimax-h3 -> minimax-h3-lh` and `wan-3.0 -> 官网GW-低价-wan-3.0`.
-- Clients call `minimax-h3` or `wan-3.0`; New API passes the mapping target in `ctx.upstreamModel`, and the plugin sends that value as the upstream request's `model`.
-- Add further client-facing names and upstream mappings in the channel configuration. No plugin update is needed for new model names.
+- The plugin declares these selectable client-facing models: `seedance-2.5`, `seedance-2.5-flash`, `seedance-2.0`, `seedance-2.0-fast`, `seedance-2.0-mini`, `happywan`, `kling-4.5-preview`, `kling-4.5`, `minimax-h3`, `gemini-omni-1.2-flash`, `wan-3.0-video`, `happywan-prime`, and `muse-video-2.0`. New API uses this list for the channel model choices. Billing fields come from `usageSchema` and are configured in system model-pricing settings.
+- Map each client-facing name to its upstream model ID in `model_mapping`, for example `minimax-h3 -> minimax-h3-lh` and `wan-3.0-video -> 官网GW-低价-wan-3.0`.
+- Configure the billing mode and expression for each declared client-facing model separately in New API's model-pricing settings. Channel model mapping controls routing and does not choose a billing expression.
+- Clients call one of the declared client-facing model names. New API passes the mapping target in `ctx.upstreamModel`, and the plugin sends that value as the upstream request's `model`.
+- To add another selectable client-facing model and its pricing entry, add its name to both `meta.models` and the `openai_video` protocol's `models`, then publish a new plugin version. Its upstream ID remains configurable through channel `model_mapping`.
 - The plugin does not maintain an upstream model whitelist. Any model implementing the same normalized protocol can use the same channel.
 - The four model IDs in the bundled upstream documents are protocol-validation examples only. Their model-specific limits remain the upstream service's responsibility.
 
-New API keeps the client-facing name in `ctx.model` and places the `model_mapping` target in `ctx.upstreamModel`. The plugin uses the mapped name for the upstream `model` field, so each client-facing name configured on the channel can target a different upstream model.
+New API keeps the client-facing name in `ctx.model` for billing and display, and places the `model_mapping` target in `ctx.upstreamModel`. The plugin uses the mapped name for the upstream `model` field, so each declared client-facing name can target a different upstream model.
 
 ## Gateway endpoint
 
@@ -66,9 +66,9 @@ The plugin reports these usage facts for every task:
 
 When `resolution` is one of `480p`, `720p`, `768p`, `1080p`, or `2k`, the plugin reports it as a billing condition. Omitted or unsupported resolution strings remain valid request values and are forwarded upstream without a resolution billing fact.
 
-Configure the provider billing expression with the fields your upstream model uses. The plugin-provided numeric prices are ordered as `image_count`, `video_count`, `audio_count`, and `seconds`, corresponding to reference image, reference video, reference audio, and video generation pricing. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. New API's built-in additional-charge field remains available directly in the billing editor and does not need a plugin usage field.
+Build the usage expression from `image_count`, `video_count`, `audio_count`, and `seconds`, corresponding to reference image, reference video, reference audio, and video generation usage. `image_count` uniformly includes ordinary reference images plus first-frame and last-frame images. New API's built-in additional-charge field remains available directly in the billing editor and does not need a plugin usage field.
 
-The plugin does not set prices or impose model-specific media limits. The gateway administrator chooses the expression for each configured model and provider variant.
+The plugin reports usage facts but does not set prices. Set the billing mode and usage expression for each declared client-facing model in New API's model-pricing settings. If multiple channels use the same client-facing model, mapping it to different upstream IDs does not give those channels separate expressions. New API's plugin provider override is keyed by plugin and model, so channel-specific prices for the same plugin model require gateway support.
 
 ## Example
 
@@ -77,7 +77,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "wan-3.0",
+    "model": "wan-3.0-video",
     "prompt": "A paper boat drifts across a quiet lake at sunrise.",
     "duration_seconds": 5,
     "resolution": "1080p",
@@ -89,7 +89,7 @@ For image guidance:
 
 ```json
 {
-  "model": "wan-3.0",
+  "model": "wan-3.0-video",
   "prompt": "Keep the paper boat texture and move it under the bridge.",
   "duration_seconds": 6,
   "resolution": "720p",
@@ -108,7 +108,7 @@ An upstream-specific option example:
 
 ```json
 {
-  "model": "wan-3.0",
+  "model": "wan-3.0-video",
   "prompt": "A paper boat drifts across a quiet lake.",
   "duration_seconds": 6,
   "resolution": "768p",

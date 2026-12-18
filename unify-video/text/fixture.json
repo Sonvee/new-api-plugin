@@ -38,13 +38,13 @@
       "name": "wan model alias maps to its upstream model",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "wan-3.0",
+        "model": "wan-3.0-video",
         "upstreamModel": "官网GW-低价-wan-3.0",
         "baseUrl": "https://api.yy2img.ai/",
         "authHeader": "Bearer example-key",
         "requestBody": {
           "version": "video.v1",
-          "model": "wan-3.0",
+          "model": "wan-3.0-video",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "resolution": "1080p",
@@ -69,10 +69,10 @@
       }
     },
     {
-      "name": "unmapped alias is sent upstream",
+      "name": "declared model without mapping is sent upstream",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "unify-video",
+        "model": "minimax-h3",
         "baseUrl": "https://api.yy2img.ai",
         "authHeader": "Bearer example-key",
         "requestBody": {
@@ -89,7 +89,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "unify-video",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5
         }
@@ -99,7 +99,7 @@
       "name": "reject empty prompt",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "unify-video",
+        "model": "minimax-h3",
         "upstreamModel": "vendor-video-model-b",
         "baseUrl": "https://api.example.com",
         "authHeader": "Bearer example-key",
@@ -111,7 +111,7 @@
       "name": "three-second duration is accepted for models that support it",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "unify-video",
+        "model": "minimax-h3",
         "upstreamModel": "kling-video-v4-1080p",
         "baseUrl": "https://api.yy2img.ai",
         "authHeader": "Bearer example-key",
@@ -166,13 +166,13 @@
       "name": "generic options are forwarded",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "unify-video",
+        "model": "minimax-h3",
         "upstreamModel": "vendor-video-model-with-audio",
         "baseUrl": "https://api.yy2img.ai",
         "authHeader": "Bearer example-key",
         "requestBody": {
           "version": "video.v1",
-          "model": "unify-video",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 6,
           "resolution": "768p",
@@ -202,13 +202,13 @@
       "name": "seedance union fields are forwarded",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "unify-video",
+        "model": "minimax-h3",
         "upstreamModel": "vendor-seedance-model",
         "baseUrl": "https://api.yy2img.ai",
         "authHeader": "Bearer example-key",
         "requestBody": {
           "version": "video.v1",
-          "model": "unify-video",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 6,
           "resolution": "720p",
@@ -242,13 +242,13 @@
       "name": "unknown normalized fields and media roles are forwarded",
       "hook": "buildSubmitRequest",
       "args": [{
-        "model": "unify-video",
+        "model": "minimax-h3",
         "upstreamModel": "vendor-video-model-future",
         "baseUrl": "https://api.yy2img.ai",
         "authHeader": "Bearer example-key",
         "requestBody": {
           "version": "video.v1",
-          "model": "unify-video",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 12,
           "resolution": "custom-preset",
@@ -390,7 +390,7 @@
     {
       "name": "success exposes video artifact",
       "hook": "listArtifacts",
-      "args": [{"taskId": "task_abc123", "status": "SUCCESS", "action": "video", "data": {}, "producerVersion": "0.2.4"}],
+      "args": [{"taskId": "task_abc123", "status": "SUCCESS", "action": "video", "data": {}, "producerVersion": "0.2.7"}],
       "expected": [{"key": "video", "type": "video", "mimeType": "video/mp4"}]
     }
   ]

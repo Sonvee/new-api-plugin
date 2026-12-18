@@ -11,15 +11,15 @@ locale: zh-CN
 
 - 默认 Base URL 为 `https://api.yy2img.ai`。
 - 渠道密钥会作为 `Authorization: Bearer <key>` 发送给上游。
-- manifest 保留 `unify-video` 作为兼容项。OpenAI 视频协议声明没有按模型名做范围限制，因此渠道中的客户端模型名无需逐一写入插件。
-- 在渠道模型列表中填写客户端要调用的名称。
-- 在 `model_mapping` 中把每个客户端名称直接映射到上游模型 ID，例如 `minimax-h3 -> minimax-h3-lh`、`wan-3.0 -> 官网GW-低价-wan-3.0`。
-- 客户端调用 `minimax-h3` 或 `wan-3.0` 时，New API 会把映射目标放入 `ctx.upstreamModel`，插件将其作为上游请求的 `model` 字段发送。
-- 后续增加客户端模型名和上游映射时，只需修改渠道配置，无需更新插件。
+- 插件预设了这些可选择的客户端模型名：`seedance-2.5`、`seedance-2.5-flash`、`seedance-2.0`、`seedance-2.0-fast`、`seedance-2.0-mini`、`happywan`、`kling-4.5-preview`、`kling-4.5`、`minimax-h3`、`gemini-omni-1.2-flash`、`wan-3.0-video`、`happywan-prime`、`muse-video-2.0`。New API 根据这个列表提供渠道模型选项。计费字段来自 `usageSchema`，需要在系统“模型定价”中配置。
+- 在 `model_mapping` 中把每个客户端名称映射到上游模型 ID，例如 `minimax-h3 -> minimax-h3-lh`、`wan-3.0-video -> 官网GW-低价-wan-3.0`。
+- 每个已声明客户端模型的计费模式与表达式，需要在 New API 的“模型定价”中分别配置。渠道模型映射只负责路由，不会选择计费表达式。
+- 客户端调用任一已声明的客户端模型名时，New API 会把映射目标放入 `ctx.upstreamModel`，插件将其作为上游请求的 `model` 字段发送。
+- 如果要增加可选择的客户端模型及其定价项，需要把名称同时加入 `meta.models` 和 `openai_video` 协议的 `models`，再发布新插件版本。对应的上游模型 ID 仍通过渠道 `model_mapping` 配置。
 - 插件不维护上游模型白名单，只要模型实现相同的归一化协议，就可以通过同一个渠道使用。
 - 随仓库附带的四个模型文档只用于验证归一化协议的一致性。模型自身的时长、分辨率、素材数量和其他能力限制仍由上游服务决定。
 
-New API 会把客户端调用的名称放在 `ctx.model`，把 `model_mapping` 配置的目标名称放在 `ctx.upstreamModel`。插件使用映射后的名称填写上游请求的 `model` 字段，因此同一个渠道可以让多个客户端模型名分别映射到不同上游模型。
+New API 会把客户端调用的名称放在 `ctx.model`，用于计价和显示，并把 `model_mapping` 配置的目标名称放在 `ctx.upstreamModel`。插件使用映射后的名称填写上游请求的 `model` 字段，因此每个已声明的客户端模型名都可以映射到不同上游模型。
 
 ## 网关接口
 
@@ -64,9 +64,9 @@ New API 负责公开任务 ID、轮询、鉴权、任务存储、计费和成片
 
 当 `resolution` 是 `480p`、`720p`、`768p`、`1080p` 或 `2k` 时，插件会把它作为计费条件上报。省略分辨率或传入其他分辨率仍然可以正常请求，上游字段会继续透传，但不会产生分辨率计费事实。
 
-请根据实际模型使用的计费规则配置渠道提供方表达式。插件提供的数值价格顺序为 `image_count`、`video_count`、`audio_count` 和 `seconds`，分别对应参考图片单价、参考视频单价、参考音频单价和视频生成单价。其中 `image_count` 统一统计普通参考图、首帧图和尾帧图。New API 计费界面自带的“加收费用”继续直接使用，无需由插件额外声明。
+计费表达式可使用 `image_count`、`video_count`、`audio_count` 和 `seconds` 这几个用量字段，分别统计参考图片、参考视频、参考音频和视频生成用量。其中 `image_count` 统一统计普通参考图、首帧图和尾帧图。New API 计费界面自带的“加收费用”继续直接使用，无需由插件额外声明。
 
-插件不设置价格，也不施加模型专属的素材数量限制。每个已配置模型和渠道提供方的表达式由网关管理员单独设置。
+插件只上报用量事实，不直接设置价格。管理员可在 New API 的“模型定价”中为每个已声明的客户端模型分别设置计费模式和用量表达式。同一个客户端模型被多个渠道使用时，即使映射到不同上游模型，这些渠道也不会因此获得彼此独立的表达式。New API 的插件提供方覆盖项按“插件 + 模型”区分，因此同一插件模型需要按渠道分别计价时，还需要网关支持渠道级覆盖。
 
 ## 示例
 
@@ -75,7 +75,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "wan-3.0",
+    "model": "wan-3.0-video",
     "prompt": "清晨湖面，一只纸船缓缓漂过。",
     "duration_seconds": 5,
     "resolution": "1080p",
@@ -87,7 +87,7 @@ curl https://gateway.example.com/v1/videos \
 
 ```json
 {
-  "model": "wan-3.0",
+  "model": "wan-3.0-video",
   "prompt": "保持纸船纹理，让它穿过石桥。",
   "duration_seconds": 6,
   "resolution": "720p",
@@ -106,7 +106,7 @@ curl https://gateway.example.com/v1/videos \
 
 ```json
 {
-  "model": "wan-3.0",
+  "model": "wan-3.0-video",
   "prompt": "一只纸船缓缓漂过安静的湖面。",
   "duration_seconds": 6,
   "resolution": "768p",

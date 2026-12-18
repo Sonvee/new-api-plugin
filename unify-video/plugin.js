@@ -2,16 +2,16 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_unify-video',
   name: { en: 'Unify Video', zh: '统一视频' },
-  version: '0.2.4',
+  version: '0.2.7',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI video channel for normalized third-party video APIs',
     zh: '通过归一化第三方视频接口提供 OpenAI 视频渠道',
   },
   baseUrl: 'https://api.yy2img.ai',
-  models: ['unify-video'],
+  models: ['seedance-2.5', 'seedance-2.5-flash', 'seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini', 'happywan', 'kling-4.5-preview', 'kling-4.5', 'minimax-h3', 'gemini-omni-1.2-flash', 'wan-3.0-video', 'happywan-prime', 'muse-video-2.0'],
   fetchMode: 'per_task',
-  protocols: ['openai_video'],
+  protocols: [{ name: 'openai_video', models: ['seedance-2.5', 'seedance-2.5-flash', 'seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini', 'happywan', 'kling-4.5-preview', 'kling-4.5', 'minimax-h3', 'gemini-omni-1.2-flash', 'wan-3.0-video', 'happywan-prime', 'muse-video-2.0'] }],
   usageSchema: {
     resolution: {
       enum: ['480p', '720p', '768p', '1080p', '2k'],
@@ -93,8 +93,6 @@ function resolveUpstreamModel(ctx) {
     ? ctx.upstreamModel.trim()
     : '';
 
-  if (upstreamModel && upstreamModel !== 'unify-video') return upstreamModel;
-  if (model !== 'unify-video') return model;
   return upstreamModel || model;
 }
 
