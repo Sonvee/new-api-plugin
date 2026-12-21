@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_minimax-video"
-version: "1.0.0"
+version: "1.0.1"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.0.0]
+## [1.0.1]
 
-### Added
+### Changed
 
-- 新增独立的 `MiniMax-H3` 视频插件，支持 `480p` 和 `768p` 分辨率。
+- 透传非空的素材 URL 字符串，不再限制其协议。

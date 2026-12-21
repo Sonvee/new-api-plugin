@@ -60,6 +60,58 @@
       }
     },
     {
+      "name": "media inputs are forwarded without scheme restrictions",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [
+            {"kind": "image", "role": "reference", "url": "data:image/png;base64,aGVsbG8="},
+            {"kind": "video", "role": "reference", "url": "http://media.example.org/reference.mp4"},
+            {"kind": "audio", "role": "reference", "url": "ftp://media.example.org/reference.mp3"}
+          ]
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [
+            {"kind": "image", "role": "reference", "url": "data:image/png;base64,aGVsbG8="},
+            {"kind": "video", "role": "reference", "url": "http://media.example.org/reference.mp4"},
+            {"kind": "audio", "role": "reference", "url": "ftp://media.example.org/reference.mp3"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty media URL is rejected",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [
+            {"kind": "image", "role": "reference", "url": " "}
+          ]
+        }
+      }],
+      "expectedError": "media_inputs[].url must be a non-empty string"
+    },
+    {
       "name": "unsupported resolution is rejected",
       "hook": "buildSubmitRequest",
       "args": [{

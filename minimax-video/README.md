@@ -29,7 +29,7 @@ The configured upstream must implement `POST /v1/videos`, `GET /v1/videos/{id}`,
 
 ## Request fields
 
-Send JSON with a non-empty `prompt` and positive integer `duration_seconds`. `resolution` is optional. When supplied, it must be `480p` or `768p`. The optional `aspect_ratio`, `media_inputs`, and `options` fields are forwarded through the normalized protocol. Media URLs must use HTTPS.
+Send JSON with a non-empty `prompt` and positive integer `duration_seconds`. `resolution` is optional. When supplied, it must be `480p` or `768p`. The optional `aspect_ratio`, `media_inputs`, and `options` fields are forwarded through the normalized protocol. Each `media_inputs[].url` must be a non-empty string and is forwarded unchanged without scheme restrictions. Supported URL formats depend on the upstream service.
 
 ## Billing
 

@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
   name: { en: 'MiniMax Video', zh: 'MiniMax 视频' },
-  version: '1.0.0',
+  version: '1.0.1',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI-compatible video generation with MiniMax-H3',
@@ -133,11 +133,7 @@ function validateMediaInputs(value) {
     requireObject(item, 'media_inputs item');
     requireNonEmptyString(item.kind, 'media_inputs[].kind');
     requireNonEmptyString(item.role, 'media_inputs[].role');
-    const url = requireNonEmptyString(item.url, 'media_inputs[].url');
-
-    if (!url.startsWith('https://')) {
-      throw new Error('media_inputs[].url must use HTTPS');
-    }
+    requireNonEmptyString(item.url, 'media_inputs[].url');
   }
 }
 

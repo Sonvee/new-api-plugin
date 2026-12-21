@@ -59,7 +59,20 @@ async function main(params) {
         error.code = code;
         return error;
     };
+    const writeLog = (level, ...details) => {
+        if (typeof console === "undefined") {
+            return;
+        }
+
+        const logger = console[level];
+
+        if (typeof logger === "function") {
+            logger.call(console, "[video-script]", ...details);
+        }
+    };
     const unwrap = (response) => response?.data ?? response;
+
+    writeLog("log", taskId ? "查询视频任务" : "创建视频任务");
 
     if (taskId) {
         if (typeof http?.get !== "function") {
@@ -67,13 +80,16 @@ async function main(params) {
         }
 
         const encodedTaskId = encodeURIComponent(String(taskId));
+        writeLog("log", "请求 GET /videos/{id}");
         const taskResponse = await http.get(
             `/videos/${encodedTaskId}`,
         );
         const task = unwrap(taskResponse);
         const status = String(task?.status ?? "").toLowerCase();
+        writeLog("log", "收到视频任务状态", status || "empty");
 
         if (status === "completed") {
+            writeLog("log", "请求 GET /videos/{id}/content");
             const contentResponse = await http.get(
                 `/videos/${encodedTaskId}/content`,
                 {
@@ -153,24 +169,54 @@ async function main(params) {
         for (let index = 0; index < items.length; index += 1) {
             const source = items[index];
             let url;
+            writeLog("log", `${label} ${index + 1} 开始处理`);
 
             try {
-                url = await utils.toPublicUrl(source);
+                const isStringUrl =
+                    typeof source === "string" &&
+                    source.trim().length > 0;
+                const isBlobUrl =
+                    isStringUrl &&
+                    /^blob:/i.test(source);
+
+                if (isStringUrl && !isBlobUrl) {
+                    url = source;
+                } else if (kind === "image") {
+                    url = await utils.toDataUrl(source);
+                    writeLog("log", `${label} ${index + 1} 已转为 Base64 Data URL`);
+                } else {
+                    url = await utils.toPublicUrl(source);
+                }
             } catch (cause) {
+                const causeMessage =
+                    typeof cause?.message === "string"
+                        ? cause.message.trim()
+                        : typeof cause === "string"
+                            ? cause.trim()
+                            : "";
+                const conversionMessage = kind === "image"
+                    ? `${label}未能转成 Base64 Data URL。`
+                    : `${label}未能转成可用地址，请检查画布对象存储设置。`;
+                writeLog(
+                    "error",
+                    `${label} ${index + 1} 转换失败`,
+                    causeMessage || "没有可读取的底层错误信息",
+                );
+
                 throw scriptError(
                     "VIDEO_MEDIA_CONVERSION_FAILED",
-                    `${label}未能转成公网链接，请使用 HTTPS 直链或检查画布对象存储设置。`,
+                    causeMessage
+                        ? `${conversionMessage} 具体错误：${causeMessage.slice(0, 300)}`
+                        : conversionMessage,
                     cause,
                 );
             }
 
-            if (
-                typeof url !== "string" ||
-                !/^https:\/\//i.test(url)
-            ) {
+            if (typeof url !== "string" || !url.trim()) {
+                writeLog("error", `${label} ${index + 1} 未得到可用的素材地址`);
                 throw scriptError(
                     "VIDEO_MEDIA_URL_INVALID",
-                    `${label}必须是第三方视频站可以直接读取的 HTTPS 地址`,
+                    `${label}必须是非空字符串地址`,
                 );
             }
 
@@ -179,6 +225,7 @@ async function main(params) {
                 role: roleForIndex(index),
                 url,
             });
+            writeLog("log", `${label} ${index + 1} 处理完成`);
         }
     };
 
@@ -225,17 +272,36 @@ async function main(params) {
         body.media_inputs = mediaInputs;
     }
 
-    const createdResponse = await http.post(
-        "/videos",
-        body,
-        {
-            headers: {
-                "Content-Type": "application/json",
+    writeLog("log", "即将请求 POST /videos", {
+        mediaCount: mediaInputs.length,
+    });
+
+    let createdResponse;
+
+    try {
+        createdResponse = await http.post(
+            "/videos",
+            body,
+            {
+                headers: {
+                    "Content-Type": "application/json",
+                },
             },
-        },
-    );
+        );
+    } catch (error) {
+        writeLog(
+            "error",
+            "POST /videos 请求失败",
+            error?.message ?? String(error),
+        );
+        throw error;
+    }
+
     const created = unwrap(createdResponse);
     const id = created?.id;
+    writeLog("log", "POST /videos 已返回", {
+        hasTaskId: Boolean(id),
+    });
 
     if (!id) {
         throw scriptError(

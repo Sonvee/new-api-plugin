@@ -27,7 +27,7 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 ## 请求字段
 
-发送 JSON 请求，`prompt` 不能为空，`duration_seconds` 必须为正整数。`resolution` 可选，传入时只能是 `480p` 或 `768p`。可选的 `aspect_ratio`、`media_inputs` 和 `options` 会通过归一化协议透传。素材 URL 必须使用 HTTPS。
+发送 JSON 请求，`prompt` 不能为空，`duration_seconds` 必须为正整数。`resolution` 可选，传入时只能是 `480p` 或 `768p`。可选的 `aspect_ratio`、`media_inputs` 和 `options` 会通过归一化协议透传。每个 `media_inputs[].url` 都必须是非空字符串，插件不会限制其协议并会原样透传。具体支持哪些 URL 格式由上游服务决定。
 
 ## 计费
 
