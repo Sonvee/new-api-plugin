@@ -2,7 +2,8 @@
 
 ## Skills
 
-- 开发、调试、测试或发布 New API 插件时，必须使用 `.agents\skills\newapi-plugin-dev` 中的 `newapi-plugin-dev` skill，并遵循其中的工作流与约束。
+- 开发、调试、测试或发布 New API 插件时，用户明确指定使用 `.agents\skills\newapi-plugin-dev` 中的 `newapi-plugin-dev` skill 时，AI 需要遵循其中的工作流与约束。
+- 非 New API 插件禁止使用 `newapi-plugin-dev` skill。
 
 ## GitHub 身份信息
 
