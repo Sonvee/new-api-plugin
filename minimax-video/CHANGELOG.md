@@ -1,12 +1,18 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_minimax-video"
-version: "1.0.2"
+version: "1.0.3"
 locale: "en"
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
+
+## [1.0.3]
+
+### Added
+
+- Add a read-only route that returns the upstream New API gateway's model list.
 
 ## [1.0.2]
 

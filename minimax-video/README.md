@@ -24,8 +24,10 @@ Clients use New API's OpenAI-compatible video endpoints.
 | `POST /v1/videos` | `MiniMax-H3` |
 | `GET /v1/videos/{id}` | Task status |
 | `GET /v1/videos/{id}/content` | Generated video |
+| `GET /v1/upstream/models` | Models exposed by the upstream New API gateway |
 
 The configured upstream must implement `POST /v1/videos`, `GET /v1/videos/{id}`, and `GET /v1/videos/{id}/content` under the Base URL.
+The model-list route sends an authenticated `GET /v1/models` request to the upstream New API gateway and returns its OpenAI-compatible model list.
 
 ## Request fields
 

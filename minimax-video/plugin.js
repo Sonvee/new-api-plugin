@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
   name: { en: 'MiniMax Video', zh: 'MiniMax 视频' },
-  version: '1.0.2',
+  version: '1.0.3',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI-compatible video generation with MiniMax-H3',
@@ -12,6 +12,16 @@ export const meta = {
   models: ['MiniMax-H3'],
   fetchMode: 'per_task',
   protocols: [{ name: 'openai_video', models: ['MiniMax-H3'] }],
+  routes: [
+    {
+      method: 'GET',
+      path: '/v1/upstream/models',
+      type: 'read',
+      source: 'upstream',
+      build: 'buildUpstreamModelsRequest',
+      render: 'renderUpstreamModelsResponse',
+    },
+  ],
   usageSchema: {
     resolution: {
       enum: ['480p', '768p'],
@@ -71,6 +81,14 @@ function trimTrailingSlash(value) {
   let result = String(value || '');
   while (result.endsWith('/')) result = result.slice(0, -1);
   return result;
+}
+
+function buildUpstreamModelsRequest() {
+  return { path: '/v1/models' };
+}
+
+function renderUpstreamModelsResponse(ctx, response) {
+  return response.body;
 }
 
 function requireObject(value, name) {
@@ -286,6 +304,11 @@ export const protocols = {
       return result;
     },
   },
+};
+
+export const native = {
+  buildUpstreamModelsRequest,
+  renderUpstreamModelsResponse,
 };
 
 export function buildSubmitRequest(ctx) {
