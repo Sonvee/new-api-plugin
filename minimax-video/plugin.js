@@ -9,9 +9,12 @@ export const meta = {
     zh: '通过 OpenAI 兼容视频接口调用 MiniMax-H3',
   },
   baseUrl: 'https://api.yy2img.ai',
-  models: ['MiniMax-H3'],
+  models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k'],
   fetchMode: 'per_task',
-  protocols: [{ name: 'openai_video', models: ['MiniMax-H3'] }],
+  protocols: [{
+    name: 'openai_video',
+    models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k'],
+  }],
   usageSchema: {
     resolution: {
       enum: ['480p', '768p'],
@@ -38,7 +41,101 @@ export const meta = {
       description: { en: 'Video generation duration', zh: '视频生成时长' },
     },
   },
+  usageProfiles: [
+    {
+      models: ['minimax-h3-768p'],
+      schema: {
+        resolution: {
+          enum: ['768p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' },
+        },
+        image_count: {
+          type: 'number',
+          unit: 'count',
+          description: { en: 'Reference image count', zh: '参考图片数量' },
+        },
+        video_count: {
+          type: 'number',
+          unit: 'count',
+          description: { en: 'Reference video count', zh: '参考视频数量' },
+        },
+        audio_count: {
+          type: 'number',
+          unit: 'count',
+          description: { en: 'Reference audio count', zh: '参考音频数量' },
+        },
+        seconds: {
+          type: 'number',
+          unit: 'second',
+          description: { en: 'Video generation duration', zh: '视频生成时长' },
+        },
+      },
+      examples: [
+        {
+          label: '5-second 768p text-to-video',
+          facts: {
+            resolution: '768p',
+            image_count: 0,
+            video_count: 0,
+            audio_count: 0,
+            seconds: 5,
+          },
+        },
+      ],
+    },
+    {
+      models: ['minimax-h3-2k'],
+      schema: {
+        resolution: {
+          enum: ['2k'],
+          description: { en: 'Video resolution', zh: '视频分辨率' },
+        },
+        image_count: {
+          type: 'number',
+          unit: 'count',
+          description: { en: 'Reference image count', zh: '参考图片数量' },
+        },
+        video_count: {
+          type: 'number',
+          unit: 'count',
+          description: { en: 'Reference video count', zh: '参考视频数量' },
+        },
+        audio_count: {
+          type: 'number',
+          unit: 'count',
+          description: { en: 'Reference audio count', zh: '参考音频数量' },
+        },
+        seconds: {
+          type: 'number',
+          unit: 'second',
+          description: { en: 'Video generation duration', zh: '视频生成时长' },
+        },
+      },
+      examples: [
+        {
+          label: '5-second 2k text-to-video',
+          facts: {
+            resolution: '2k',
+            image_count: 0,
+            video_count: 0,
+            audio_count: 0,
+            seconds: 5,
+          },
+        },
+      ],
+    },
+  ],
   usageExamples: [
+    {
+      label: '5-second 480p text-to-video',
+      facts: {
+        resolution: '480p',
+        image_count: 0,
+        video_count: 0,
+        audio_count: 0,
+        seconds: 5,
+      },
+    },
     {
       label: '5-second 768p text-to-video',
       facts: {
@@ -47,16 +144,6 @@ export const meta = {
         video_count: 0,
         audio_count: 0,
         seconds: 5,
-      },
-    },
-    {
-      label: '6-second 768p text-to-video',
-      facts: {
-        resolution: '768p',
-        image_count: 0,
-        video_count: 0,
-        audio_count: 0,
-        seconds: 6,
       },
     },
   ],
@@ -88,9 +175,13 @@ function requireNonEmptyString(value, name) {
 }
 
 function validateClientModel(value) {
-  const model = requireNonEmptyString(value, 'model');
-  if (model !== 'MiniMax-H3') {
-    throw new Error('model must be MiniMax-H3');
+  const model = requireNonEmptyString(value, 'model').toLowerCase();
+  if (
+    model !== 'minimax-h3' &&
+    model !== 'minimax-h3-768p' &&
+    model !== 'minimax-h3-2k'
+  ) {
+    throw new Error('model must be minimax-h3, minimax-h3-768p, or minimax-h3-2k');
   }
   return model;
 }
@@ -233,7 +324,7 @@ function normalizeUsageResolution(value) {
   if (value == null || !String(value).trim()) return null;
 
   const normalized = String(value).trim().toLowerCase();
-  const knownValues = ['480p', '768p'];
+  const knownValues = ['480p', '768p', '2k'];
   return knownValues.includes(normalized) ? normalized : null;
 }
 
