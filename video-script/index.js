@@ -144,10 +144,7 @@ async function main(params) {
 
     if (
         currentOptions.mode === "frames" &&
-        (
-            normalizedModelName === "minimax-h3" ||
-            normalizedModelName === "jl-minimax-video-h3-768p"
-        )
+        normalizedModelName.includes("minimax") && normalizedModelName.includes("h3")
     ) {
         throw scriptError(
             "VIDEO_FRAMES_UNSUPPORTED",
