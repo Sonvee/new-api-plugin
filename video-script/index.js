@@ -147,22 +147,6 @@ async function main(params) {
     }
 
     const currentOptions = options ?? {};
-    const normalizedModelName = modelName.toLowerCase();
-
-    if (
-        currentOptions.mode === "frames" &&
-        normalizedModelName.includes("minimax") && normalizedModelName.includes("h3")
-    ) {
-        writeLog(
-            "error",
-            "当前模型不支持首尾帧模式",
-            "MiniMax-H3 不支持指定首尾帧，请切换到多素材参考模式。",
-        );
-        throw scriptError(
-            "VIDEO_FRAMES_UNSUPPORTED",
-            "MiniMax-H3 不支持指定首尾帧，请切换到多素材参考模式。",
-        );
-    }
 
     const secondsText = String(currentOptions.seconds ?? "").trim();
 
