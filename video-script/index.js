@@ -55,7 +55,14 @@ async function main(params) {
 
     const http = utils?.http;
     const scriptError = (code, message, cause) => {
-        const error = new Error(message, { cause });
+        const errorCause = cause ?? {
+            data: {
+                error: {
+                    message,
+                },
+            },
+        };
+        const error = new Error(message, { cause: errorCause });
         error.code = code;
         return error;
     };
@@ -146,6 +153,11 @@ async function main(params) {
         currentOptions.mode === "frames" &&
         normalizedModelName.includes("minimax") && normalizedModelName.includes("h3")
     ) {
+        writeLog(
+            "error",
+            "当前模型不支持首尾帧模式",
+            "MiniMax-H3 不支持指定首尾帧，请切换到多素材参考模式。",
+        );
         throw scriptError(
             "VIDEO_FRAMES_UNSUPPORTED",
             "MiniMax-H3 不支持指定首尾帧，请切换到多素材参考模式。",
