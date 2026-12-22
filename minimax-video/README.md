@@ -35,7 +35,7 @@ For local files, submit `multipart/form-data` with one `payload` field containin
 
 ## Billing
 
-- `resolution` reports the selected value when supplied.
+- `resolution` reports the selected `480p` or `768p` value when supplied.
 - `seconds` is the requested `duration_seconds`.
 - `image_count`, `video_count`, and `audio_count` count matching entries in `media_inputs`.
 

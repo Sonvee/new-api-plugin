@@ -33,7 +33,7 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 ## 计费
 
-- 传入 `resolution` 时，上报所选值。
+- 传入 `resolution` 时，上报所选的 `480p` 或 `768p` 值。
 - `seconds` 是请求中的 `duration_seconds`。
 - `image_count`、`video_count` 和 `audio_count` 统计 `media_inputs` 中对应类型的素材项数量。
 

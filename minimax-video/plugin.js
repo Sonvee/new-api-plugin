@@ -14,7 +14,7 @@ export const meta = {
   protocols: [{ name: 'openai_video', models: ['MiniMax-H3'] }],
   usageSchema: {
     resolution: {
-      type: 'string',
+      enum: ['480p', '768p'],
       description: { en: 'Video resolution', zh: '视频分辨率' },
     },
     image_count: {
@@ -220,11 +220,6 @@ function decodeMultipartBody(body) {
   return requestBody;
 }
 
-function normalizeUsageResolution(value) {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  return value.trim();
-}
-
 function countMediaInputs(value, kind) {
   if (!Array.isArray(value)) return 0;
 
@@ -232,6 +227,14 @@ function countMediaInputs(value, kind) {
     if (!item || typeof item.kind !== 'string') return count;
     return item.kind.trim().toLowerCase() === kind ? count + 1 : count;
   }, 0);
+}
+
+function normalizeUsageResolution(value) {
+  if (value == null || !String(value).trim()) return null;
+
+  const normalized = String(value).trim().toLowerCase();
+  const knownValues = ['480p', '768p'];
+  return knownValues.includes(normalized) ? normalized : null;
 }
 
 function normalizeRequestBody(value, model) {
