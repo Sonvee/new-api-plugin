@@ -5,8 +5,8 @@ export const meta = {
   version: '1.0.3',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
-    en: 'OpenAI-compatible video generation with MiniMax-H3',
-    zh: '通过 OpenAI 兼容视频接口调用 MiniMax-H3',
+    en: 'OpenAI-compatible video generation with MiniMax Video',
+    zh: '通过 OpenAI 兼容视频接口调用 MiniMax 视频',
   },
   baseUrl: 'https://api.yy2img.ai',
   models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k'],
