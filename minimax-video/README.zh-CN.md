@@ -22,10 +22,8 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 | `POST /v1/videos` | `MiniMax-H3` |
 | `GET /v1/videos/{id}` | 查询任务状态 |
 | `GET /v1/videos/{id}/content` | 下载生成视频 |
-| `GET /v1/upstream/models` | 查询上游 New API 网关提供的模型 |
 
 配置的上游服务需要在 Base URL 下实现 `POST /v1/videos`、`GET /v1/videos/{id}` 和 `GET /v1/videos/{id}/content`。
-模型列表路由会携带上游渠道鉴权信息请求上游 New API 的 `GET /v1/models`，并返回其 OpenAI 兼容模型列表。
 
 ## 请求字段
 

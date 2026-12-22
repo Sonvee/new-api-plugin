@@ -1,16 +1,10 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_minimax-video"
-version: "1.0.3"
+version: "1.0.2"
 locale: "zh-CN"
 ---
 # Changelog
-
-## [1.0.3]
-
-### Added
-
-- 新增只读路由，返回上游 New API 网关的模型列表。
 
 ## [1.0.2]
 
