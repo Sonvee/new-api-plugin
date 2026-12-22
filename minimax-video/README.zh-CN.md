@@ -11,7 +11,7 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 - 默认 Base URL 为 `https://api.yy2img.ai`。
 - 渠道密钥会作为 `Authorization: Bearer <key>` 发送给上游。
-- 默认上游模型名为 `MiniMax-H3`。如果服务使用映射后的模型 ID，可配置 `model_mapping`，例如 `MiniMax-H3 -> minimax-h3-lh`。
+- 上游模型 ID 由渠道的 `model_mapping` 或其他上游模型配置提供。没有显式映射时，插件透传 `MiniMax-H3` 客户端模型名。
 
 ## 模型与接口
 
@@ -27,11 +27,13 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 ## 请求字段
 
-发送 JSON 请求，`prompt` 不能为空，`duration_seconds` 必须为正整数。`resolution` 可选，传入时只能是 `480p` 或 `768p`。可选的 `aspect_ratio`、`media_inputs` 和 `options` 会通过归一化协议透传。每个 `media_inputs[].url` 都必须是非空字符串，插件不会限制其协议并会原样透传。具体支持哪些 URL 格式由上游服务决定。
+发送 JSON 请求，`prompt` 不能为空。`duration_seconds`、`resolution`、`aspect_ratio` 和 `options.generate_audio` 会按原值透传，由上游决定接受哪些值。素材项支持非空 `url` 或原始 `base64` 字段，Base64 可附带 `mime_type`。插件不会校验 URL 协议。插件只检查归一化素材的类型、角色和来源字段结构，素材数量及时长等能力限制由上游处理。
+
+本地文件可通过 `multipart/form-data` 上传。表单中使用一个 `payload` 字段放完整 JSON 请求，并为每个 `media_inputs[].file` 填写的名称添加一个文件字段。网关会在上游 JSON 请求中将文件引用转换为 Data URL。发送本地素材时请带上 `version: "video.v1"`。
 
 ## 计费
 
-- 传入 `resolution` 时，上报所选的 `480p` 或 `768p` 条件。
+- 传入 `resolution` 时，上报所选值。
 - `seconds` 是请求中的 `duration_seconds`。
 - `image_count`、`video_count` 和 `audio_count` 统计 `media_inputs` 中对应类型的素材项数量。
 
@@ -47,11 +49,11 @@ curl https://gateway.example.com/v1/videos \
     "model": "MiniMax-H3",
     "prompt": "日出时分，安静的湖面",
     "duration_seconds": 5,
-    "resolution": "480p",
+    "resolution": "768p",
     "aspect_ratio": "16:9"
   }'
 ```
 
 ## 限制
 
-插件接收 JSON 请求，并将归一化请求字段透传给上游服务。具体支持的时长、画幅和素材能力由上游决定。插件不会将 multipart 上传文件转换为上游素材 URL。
+插件接收 JSON 和 multipart 请求。每个 multipart 文件字段名必须唯一，并在 `payload` JSON 中由 `media_inputs[].file` 引用。具体的时长、分辨率、画幅和素材能力由上游决定。

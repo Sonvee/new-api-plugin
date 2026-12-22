@@ -2,7 +2,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
   name: { en: 'MiniMax Video', zh: 'MiniMax 视频' },
-  version: '1.0.1',
+  version: '1.0.2',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI-compatible video generation with MiniMax-H3',
@@ -14,7 +14,7 @@ export const meta = {
   protocols: [{ name: 'openai_video', models: ['MiniMax-H3'] }],
   usageSchema: {
     resolution: {
-      enum: ['480p', '768p'],
+      type: 'string',
       description: { en: 'Video resolution', zh: '视频分辨率' },
     },
     image_count: {
@@ -40,9 +40,9 @@ export const meta = {
   },
   usageExamples: [
     {
-      label: '5-second 480p text-to-video',
+      label: '5-second 768p text-to-video',
       facts: {
-        resolution: '480p',
+        resolution: '768p',
         image_count: 0,
         video_count: 0,
         audio_count: 0,
@@ -104,45 +104,125 @@ function resolveUpstreamModel(ctx) {
   return upstreamModel || model;
 }
 
-function validateDuration(value) {
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error('duration_seconds must be a positive integer');
-  }
-  return value;
-}
-
-function validateResolution(value) {
-  if (value == null) return;
-  if (value !== '480p' && value !== '768p') {
-    throw new Error('resolution must be 480p or 768p');
-  }
-}
-
-function validateAspectRatio(value) {
-  if (value == null) return;
-  if (typeof value !== 'string' || !value.trim()) {
-    throw new Error('aspect_ratio must be a non-empty string');
-  }
+function isFileReference(value) {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    typeof value.__fileRef === 'string' &&
+    value.__fileRef.trim() &&
+    value.encoding === 'dataUrl',
+  );
 }
 
 function validateMediaInputs(value) {
   if (value == null) return;
   if (!Array.isArray(value)) throw new Error('media_inputs must be an array');
 
+  const roles = { image: 'reference', video: 'reference', audio: 'audio_reference' };
+
   for (const item of value) {
     requireObject(item, 'media_inputs item');
-    requireNonEmptyString(item.kind, 'media_inputs[].kind');
-    requireNonEmptyString(item.role, 'media_inputs[].role');
-    requireNonEmptyString(item.url, 'media_inputs[].url');
+    const kind = requireNonEmptyString(item.kind, 'media_inputs[].kind');
+    const role = requireNonEmptyString(item.role, 'media_inputs[].role');
+
+    if (!Object.prototype.hasOwnProperty.call(roles, kind)) {
+      throw new Error('media_inputs[].kind must be image, video, or audio');
+    }
+    if (role !== roles[kind]) {
+      throw new Error('media_inputs[].role is unsupported for ' + kind);
+    }
+
+    if (item.file != null) {
+      throw new Error('media_inputs[].file requires multipart/form-data with a payload field');
+    }
+
+    const hasUrl = item.url != null;
+    const hasBase64 = item.base64 != null;
+    if (hasUrl === hasBase64) {
+      throw new Error('media_inputs item must include exactly one of url or base64');
+    }
+
+    if (hasUrl) {
+      if (!isFileReference(item.url)) {
+        requireNonEmptyString(item.url, 'media_inputs[].url');
+      }
+      if (item.mime_type != null) {
+        throw new Error('media_inputs[].mime_type can only be used with base64');
+      }
+    } else {
+      requireNonEmptyString(item.base64, 'media_inputs[].base64');
+      if (item.mime_type != null) {
+        requireNonEmptyString(item.mime_type, 'media_inputs[].mime_type');
+      }
+    }
   }
 }
 
-function normalizeUsageResolution(value) {
-  if (value == null || !String(value).trim()) return null;
+function decodeMultipartBody(body) {
+  const fields = requireObject(body.fields, 'multipart fields');
+  const payloadValues = fields.payload;
+  if (
+    !Array.isArray(payloadValues) ||
+    payloadValues.length !== 1 ||
+    typeof payloadValues[0] !== 'string'
+  ) {
+    throw new Error('multipart field payload must contain exactly one JSON value');
+  }
 
-  const normalized = String(value).trim().toLowerCase();
-  const knownValues = ['480p', '768p'];
-  return knownValues.includes(normalized) ? normalized : null;
+  let requestBody;
+  try {
+    requestBody = JSON.parse(payloadValues[0]);
+  } catch {
+    throw new Error('multipart field payload must contain valid JSON');
+  }
+  requireObject(requestBody, 'multipart payload');
+
+  const filesByField = new Map();
+  const files = Array.isArray(body.files) ? body.files : [];
+  for (const file of files) {
+    requireObject(file, 'multipart file');
+    const field = requireNonEmptyString(file.field, 'multipart file field');
+    if (filesByField.has(field)) {
+      throw new Error('multipart file fields must be unique');
+    }
+    filesByField.set(field, file);
+  }
+
+  if (Array.isArray(requestBody.media_inputs)) {
+    for (const item of requestBody.media_inputs) {
+      if (!item || typeof item !== 'object' || Array.isArray(item) || item.file == null) {
+        continue;
+      }
+
+      if (item.url != null || item.base64 != null) {
+        throw new Error('media_inputs item must include exactly one of url, base64, or file');
+      }
+
+      const field = requireNonEmptyString(item.file, 'media_inputs[].file');
+      const file = filesByField.get(field);
+      if (!file) {
+        throw new Error('multipart file field not found: ' + field);
+      }
+
+      const fileRef = requireNonEmptyString(file.ref, 'multipart file reference');
+      item.url = {
+        __fileRef: fileRef,
+        encoding: 'dataUrl',
+        ...(typeof file.mimeType === 'string' && file.mimeType.trim()
+          ? { mimeType: file.mimeType.trim() }
+          : {}),
+      };
+      delete item.file;
+    }
+  }
+
+  return requestBody;
+}
+
+function normalizeUsageResolution(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  return value.trim();
 }
 
 function countMediaInputs(value, kind) {
@@ -160,34 +240,36 @@ function normalizeRequestBody(value, model) {
     throw new Error('version must be video.v1');
   }
   const prompt = requireNonEmptyString(body.prompt, 'prompt');
-  const durationSeconds = validateDuration(body.duration_seconds);
-
-  validateResolution(body.resolution);
-  validateAspectRatio(body.aspect_ratio);
   validateMediaInputs(body.media_inputs);
-
-  if (body.options != null) requireObject(body.options, 'options');
 
   return {
     ...body,
     version: 'video.v1',
     model,
     prompt,
-    duration_seconds: durationSeconds,
   };
 }
 
 export const protocols = {
   openai_video: {
     decodeRequest(ctx) {
-      if (ctx.body.kind !== 'json') throw new Error('JSON body required');
+      const body = requireObject(ctx.body, 'request body');
+      if (body.kind !== 'json' && body.kind !== 'multipart') {
+        throw new Error('JSON or multipart body required');
+      }
 
-      const model = validateClientModel(ctx.model);
+      const requestBody = body.kind === 'multipart'
+        ? decodeMultipartBody(body)
+        : body.value;
+      const clientModel = typeof ctx.model === 'string' && ctx.model.trim()
+        ? ctx.model
+        : requestBody?.model;
+      const model = validateClientModel(clientModel);
       return {
         kind: 'submit',
         model,
         action: 'video',
-        requestBody: normalizeRequestBody(ctx.body.value, model),
+        requestBody: normalizeRequestBody(requestBody, model),
       };
     },
 
@@ -259,14 +341,15 @@ export function parseTaskResult(ctx, body) {
 
 export function extractUsage(ctx) {
   const body = requireObject(ctx.requestBody, 'request body');
-  validateResolution(body.resolution);
   validateMediaInputs(body.media_inputs);
 
   return {
     image_count: countMediaInputs(body.media_inputs, 'image'),
     video_count: countMediaInputs(body.media_inputs, 'video'),
     audio_count: countMediaInputs(body.media_inputs, 'audio'),
-    seconds: validateDuration(body.duration_seconds),
+    ...(typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds)
+      ? { seconds: body.duration_seconds }
+      : {}),
     ...(normalizeUsageResolution(body.resolution)
       ? { resolution: normalizeUsageResolution(body.resolution) }
       : {}),

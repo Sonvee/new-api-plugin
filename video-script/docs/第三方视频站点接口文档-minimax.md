@@ -4,7 +4,7 @@
 
 官网 MiniMax H3 · 768P · 4-15秒 · 9图/3视频/3音频，音频总时长不超15秒 · 默认生成音频，统一协议可传 options.generate_audio=false 关闭 · 按秒计费
 
-使用本站令牌，在环境变量 NEW_API_KEY 中设置。代码仅供复制。请替换所有示例素材网址，使用可直接读取的 HTTPS 文件。运行创建请求会产生实际调用，请只运行一种示例。
+完整接口说明以 [最新 MiniMax 视频接口文档](../../minimax-video/docs/第三方视频接口文档minimax.md) 为准。本文件保留旧版调用示例。素材可使用 HTTPS 或 Data URL、裸 Base64，也可按最新文档通过 multipart 上传文件。运行创建请求会产生实际调用，请只运行一种示例。
 
 参考音频总长不超过 15 秒。本型号的示例覆盖普通多素材参考，未开放原厂协议中的指定首尾帧。
 
@@ -66,7 +66,7 @@ resolution ｜ string ｜ 建议填写 ｜ 768p，默认 768p
 
 aspect_ratio ｜ string ｜ 可选 ｜ 16:9、9:16、1:1、4:3、3:4
 
-media_inputs ｜ object[] ｜ 可选 ｜ 每项填写 kind、role、url 三个字段。url 使用 HTTPS 素材直链。
+media_inputs ｜ object[] ｜ 可选 ｜ 每项填写 kind、role，并从 url、base64、file 中选择一种素材来源。完整格式与 multipart 上传要求见最新接口文档。
 
 media_inputs[].kind = image ｜ string ｜ 按场景 ｜ 参考图最多 9 张。role 填 reference。
 

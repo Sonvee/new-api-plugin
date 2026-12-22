@@ -13,7 +13,7 @@ Create a **Task Plugin** channel and bind `sonvee_minimax-video`.
 
 - The default Base URL is `https://api.yy2img.ai`.
 - The channel key is sent upstream as `Authorization: Bearer <key>`.
-- The default upstream model is `MiniMax-H3`. If your service uses a mapped model ID, configure `model_mapping`, for example `MiniMax-H3 -> minimax-h3-lh`.
+- The upstream model ID comes from the channel's `model_mapping` or other upstream model configuration. Without an explicit mapping, the plugin forwards the `MiniMax-H3` client model name.
 
 ## Models and endpoints
 
@@ -29,11 +29,13 @@ The configured upstream must implement `POST /v1/videos`, `GET /v1/videos/{id}`,
 
 ## Request fields
 
-Send JSON with a non-empty `prompt` and positive integer `duration_seconds`. `resolution` is optional. When supplied, it must be `480p` or `768p`. The optional `aspect_ratio`, `media_inputs`, and `options` fields are forwarded through the normalized protocol. Each `media_inputs[].url` must be a non-empty string and is forwarded unchanged without scheme restrictions. Supported URL formats depend on the upstream service.
+Send JSON with a non-empty `prompt`. `duration_seconds`, `resolution`, `aspect_ratio`, and `options.generate_audio` are forwarded as supplied, so the upstream service decides which values it accepts. Media inputs support a non-empty `url` or raw `base64` value, with optional `mime_type` for Base64. URL values are forwarded without scheme validation. The plugin checks the normalized media kind, role, and source shape, while upstream capability and count limits remain upstream concerns.
+
+For local files, submit `multipart/form-data` with one `payload` field containing the JSON request and one file field for each `media_inputs[].file` value. The gateway converts those file references into Data URLs in the upstream JSON request. Include `version: "video.v1"` when sending local media.
 
 ## Billing
 
-- `resolution` reports the selected `480p` or `768p` condition when supplied.
+- `resolution` reports the selected value when supplied.
 - `seconds` is the requested `duration_seconds`.
 - `image_count`, `video_count`, and `audio_count` count matching entries in `media_inputs`.
 
@@ -49,11 +51,11 @@ curl https://gateway.example.com/v1/videos \
     "model": "MiniMax-H3",
     "prompt": "A quiet lake at sunrise",
     "duration_seconds": 5,
-    "resolution": "480p",
+    "resolution": "768p",
     "aspect_ratio": "16:9"
   }'
 ```
 
 ## Limits
 
-This plugin accepts JSON requests and passes normalized request fields to the upstream service. Model-specific duration, aspect-ratio, and media-input capabilities are determined by that service. Multipart uploads are not converted into upstream media URLs.
+This plugin accepts JSON and multipart requests. Each multipart file field name must be unique and referenced by a `media_inputs[].file` value in the `payload` JSON. The upstream service determines supported duration, resolution, aspect-ratio, and media-input capabilities.

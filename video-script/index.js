@@ -22,7 +22,7 @@
  * @param {string|null} params.options.size 视频像素尺寸；自动时为 null
  * @param {string} params.options.resolution 视频分辨率，如 720p、1080p
  * @param {string} params.options.ratio 视频比例，如 16:9
- * @param {boolean} params.options.generateAudio 是否生成音频；仅用于脚本兼容，不会自动写入归一化请求
+ * @param {boolean} params.options.generateAudio 是否生成音频；存在时写入 options.generate_audio
  * @param {boolean} params.options.watermark 是否添加水印
  * @param {object} params.utils 辅助方法，所有请求自动使用渠道代理与取消信号
  * @param {object} params.utils.http 自动使用渠道密钥的请求方法
@@ -140,6 +140,21 @@ async function main(params) {
     }
 
     const currentOptions = options ?? {};
+    const normalizedModelName = modelName.toLowerCase();
+
+    if (
+        currentOptions.mode === "frames" &&
+        (
+            normalizedModelName === "minimax-h3" ||
+            normalizedModelName === "jl-minimax-video-h3-768p"
+        )
+    ) {
+        throw scriptError(
+            "VIDEO_FRAMES_UNSUPPORTED",
+            "MiniMax-H3 不支持指定首尾帧，请切换到多素材参考模式。",
+        );
+    }
+
     const secondsText = String(currentOptions.seconds ?? "").trim();
 
     if (!secondsText) {
@@ -181,11 +196,9 @@ async function main(params) {
 
                 if (isStringUrl && !isBlobUrl) {
                     url = source;
-                } else if (kind === "image") {
+                } else {
                     url = await utils.toDataUrl(source);
                     writeLog("log", `${label} ${index + 1} 已转为 Base64 Data URL`);
-                } else {
-                    url = await utils.toPublicUrl(source);
                 }
             } catch (cause) {
                 const causeMessage =
@@ -194,9 +207,7 @@ async function main(params) {
                         : typeof cause === "string"
                             ? cause.trim()
                             : "";
-                const conversionMessage = kind === "image"
-                    ? `${label}未能转成 Base64 Data URL。`
-                    : `${label}未能转成可用地址，请检查画布对象存储设置。`;
+                const conversionMessage = `${label}未能转成 Base64 Data URL。`;
                 writeLog(
                     "error",
                     `${label} ${index + 1} 转换失败`,
@@ -270,6 +281,12 @@ async function main(params) {
 
     if (mediaInputs.length > 0) {
         body.media_inputs = mediaInputs;
+    }
+
+    if (typeof currentOptions.generateAudio === "boolean") {
+        body.options = {
+            generate_audio: currentOptions.generateAudio,
+        };
     }
 
     writeLog("log", "即将请求 POST /videos", {

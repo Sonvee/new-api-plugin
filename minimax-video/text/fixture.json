@@ -1,17 +1,17 @@
 {
   "cases": [
     {
-      "name": "mapped MiniMax-H3 model submits at 480p",
+      "name": "mapped MiniMax-H3 model submits with the documented upstream ID",
       "hook": "buildSubmitRequest",
       "args": [{
         "model": "MiniMax-H3",
-        "upstreamModel": "minimax-h3-lh",
+        "upstreamModel": "JL-minimax-video-h3-768p",
         "baseUrl": "https://api.yy2img.ai/",
         "authHeader": "Bearer example-key",
         "requestBody": {
           "prompt": "A quiet lake at sunrise",
           "duration_seconds": 5,
-          "resolution": "480p"
+          "resolution": "768p"
         }
       }],
       "expected": {
@@ -23,10 +23,10 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "minimax-h3-lh",
+          "model": "JL-minimax-video-h3-768p",
           "prompt": "A quiet lake at sunrise",
           "duration_seconds": 5,
-          "resolution": "480p"
+          "resolution": "768p"
         }
       }
     },
@@ -40,7 +40,8 @@
         "requestBody": {
           "prompt": "A quiet lake at sunrise",
           "duration_seconds": 6,
-          "resolution": "768p"
+          "resolution": "768p",
+          "aspect_ratio": "9:16"
         }
       }],
       "expected": {
@@ -55,7 +56,8 @@
           "model": "MiniMax-H3",
           "prompt": "A quiet lake at sunrise",
           "duration_seconds": 6,
-          "resolution": "768p"
+          "resolution": "768p",
+          "aspect_ratio": "9:16"
         }
       }
     },
@@ -72,7 +74,8 @@
           "media_inputs": [
             {"kind": "image", "role": "reference", "url": "data:image/png;base64,aGVsbG8="},
             {"kind": "video", "role": "reference", "url": "http://media.example.org/reference.mp4"},
-            {"kind": "audio", "role": "reference", "url": "ftp://media.example.org/reference.mp3"}
+            {"kind": "audio", "role": "audio_reference", "url": "ftp://media.example.org/reference.mp3"},
+            {"kind": "image", "role": "reference", "base64": "aGVsbG8=", "mime_type": "image/png"}
           ]
         }
       }],
@@ -91,10 +94,132 @@
           "media_inputs": [
             {"kind": "image", "role": "reference", "url": "data:image/png;base64,aGVsbG8="},
             {"kind": "video", "role": "reference", "url": "http://media.example.org/reference.mp4"},
-            {"kind": "audio", "role": "reference", "url": "ftp://media.example.org/reference.mp3"}
+            {"kind": "audio", "role": "audio_reference", "url": "ftp://media.example.org/reference.mp3"},
+            {"kind": "image", "role": "reference", "base64": "aGVsbG8=", "mime_type": "image/png"}
           ]
         }
       }
+    },
+    {
+      "name": "multipart file references become Data URL placeholders",
+      "hook": "protocols",
+      "path": ["openai_video", "decodeRequest"],
+      "args": [{
+        "model": "",
+        "body": {
+          "kind": "multipart",
+          "fields": {
+            "payload": ["{\"version\":\"video.v1\",\"model\":\"MiniMax-H3\",\"prompt\":\"A quiet lake\",\"duration_seconds\":5,\"media_inputs\":[{\"kind\":\"image\",\"role\":\"reference\",\"file\":\"ref_1\"}]}"]
+          },
+          "files": [{
+            "field": "ref_1",
+            "ref": "request_file:ref_1",
+            "filename": "ref_1.png",
+            "mimeType": "image/png",
+            "size": 5
+          }]
+        }
+      }],
+      "expected": {
+        "kind": "submit",
+        "model": "MiniMax-H3",
+        "action": "video",
+        "requestBody": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [{
+            "kind": "image",
+            "role": "reference",
+            "url": {
+              "__fileRef": "request_file:ref_1",
+              "encoding": "dataUrl",
+              "mimeType": "image/png"
+            }
+          }]
+        }
+      }
+    },
+    {
+      "name": "multipart Data URL placeholder builds an upstream request",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "version": "video.v1",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [{
+            "kind": "image",
+            "role": "reference",
+            "url": {
+              "__fileRef": "request_file:ref_1",
+              "encoding": "dataUrl",
+              "mimeType": "image/png"
+            }
+          }]
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [{
+            "kind": "image",
+            "role": "reference",
+            "url": {
+              "__fileRef": "request_file:ref_1",
+              "encoding": "dataUrl",
+              "mimeType": "image/png"
+            }
+          }]
+        }
+      }
+    },
+    {
+      "name": "JSON file references require multipart form data",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [{
+            "kind": "image",
+            "role": "reference",
+            "file": "ref_1"
+          }]
+        }
+      }],
+      "expectedError": "media_inputs[].file requires multipart/form-data with a payload field"
+    },
+    {
+      "name": "unsupported audio role is rejected",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "media_inputs": [{
+            "kind": "audio",
+            "role": "reference",
+            "url": "https://media.example.org/a.mp3"
+          }]
+        }
+      }],
+      "expectedError": "media_inputs[].role is unsupported for audio"
     },
     {
       "name": "empty media URL is rejected",
@@ -112,17 +237,118 @@
       "expectedError": "media_inputs[].url must be a non-empty string"
     },
     {
-      "name": "unsupported resolution is rejected",
+      "name": "resolution is forwarded without a plugin-side value restriction",
       "hook": "buildSubmitRequest",
       "args": [{
         "model": "MiniMax-H3",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
         "requestBody": {
           "prompt": "A quiet lake",
           "duration_seconds": 5,
-          "resolution": "720p"
+          "resolution": "1080p"
         }
       }],
-      "expectedError": "resolution must be 480p or 768p"
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "resolution": "1080p"
+        }
+      }
+    },
+    {
+      "name": "aspect ratio is forwarded without a plugin-side value restriction",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "aspect_ratio": "2:1"
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "aspect_ratio": "2:1"
+        }
+      }
+    },
+    {
+      "name": "duration is forwarded without a plugin-side range restriction",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 16
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake",
+          "duration_seconds": 16
+        }
+      }
+    },
+    {
+      "name": "audio generation option is forwarded",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "MiniMax-H3",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "options": {"generate_audio": false}
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "MiniMax-H3",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "options": {"generate_audio": false}
+        }
+      }
     },
     {
       "name": "unsupported client model is rejected",
@@ -199,13 +425,13 @@
     {
       "name": "usage keeps zero counts and reports resolution",
       "hook": "extractUsage",
-      "args": [{"requestBody": {"duration_seconds": 5, "resolution": "480p"}}],
+      "args": [{"requestBody": {"duration_seconds": 5, "resolution": "768p"}}],
       "expected": {
         "image_count": 0,
         "video_count": 0,
         "audio_count": 0,
         "seconds": 5,
-        "resolution": "480p"
+        "resolution": "768p"
       }
     },
     {
@@ -216,7 +442,7 @@
         "resolution": "768p",
         "media_inputs": [
           {"kind": "image", "role": "reference", "url": "https://media.example.org/a.jpg"},
-          {"kind": "audio", "role": "reference", "url": "https://media.example.org/a.mp3"}
+          {"kind": "audio", "role": "audio_reference", "url": "https://media.example.org/a.mp3"}
         ]
       }}],
       "expected": {
