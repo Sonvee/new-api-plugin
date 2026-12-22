@@ -1,8 +1,8 @@
 export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
-  name: { en: 'MiniMax Video', zh: 'MiniMax 视频' },
-  version: '1.0.2',
+  name: { en: 'MiniMax Video', zh: 'MiniMax Video' },
+  version: '1.0.3',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI-compatible video generation with MiniMax-H3',
