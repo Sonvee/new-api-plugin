@@ -351,6 +351,55 @@
       }
     },
     {
+      "name": "unsupported audio and usage fields are removed for minimax-h3-lh",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "minimax-h3",
+        "upstreamModel": "minimax-h3-lh",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "resolution": "480p",
+          "aspect_ratio": "16:9",
+          "options": {"generate_audio": false},
+          "generate_audio": false,
+          "reference_image_count": 1,
+          "image_count": 1,
+          "video_count": 0,
+          "audio_count": 0,
+          "seconds": 5,
+          "media_inputs": [{
+            "kind": "image",
+            "role": "reference",
+            "url": "https://media.example.org/lake.jpg"
+          }]
+        }
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer example-key",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "version": "video.v1",
+          "model": "minimax-h3-lh",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "resolution": "480p",
+          "aspect_ratio": "16:9",
+          "media_inputs": [{
+            "kind": "image",
+            "role": "reference",
+            "url": "https://media.example.org/lake.jpg"
+          }]
+        }
+      }
+    },
+    {
       "name": "unsupported client model is rejected",
       "hook": "buildSubmitRequest",
       "args": [{

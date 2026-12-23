@@ -27,7 +27,7 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 ## 请求字段
 
-发送 JSON 请求，`prompt` 不能为空。`duration_seconds`、`resolution`、`aspect_ratio` 和 `options.generate_audio` 会按原值透传，由上游决定接受哪些值。素材项支持非空 `url` 或原始 `base64` 字段，Base64 可附带 `mime_type`。插件不会校验 URL 协议。插件只检查归一化素材的类型、角色和来源字段结构，素材数量及时长等能力限制由上游处理。
+发送 JSON 请求，`prompt` 不能为空。`duration_seconds`、`resolution`、`aspect_ratio` 和素材字段会按原值透传。当上游型号为 `minimax-h3-lh` 时，插件会在提交前移除 `options`、顶层 `generate_audio`，以及仅用于计费的 `reference_image_count`、`image_count`、`video_count`、`audio_count` 和 `seconds`。素材项支持非空 `url` 或原始 `base64` 字段，Base64 可附带 `mime_type`。插件不会校验 URL 协议。插件只检查归一化素材的类型、角色和来源字段结构，素材数量及时长等能力限制由上游处理。
 
 本地文件可通过 `multipart/form-data` 上传。表单中使用一个 `payload` 字段放完整 JSON 请求，并为每个 `media_inputs[].file` 填写的名称添加一个文件字段。网关会在上游 JSON 请求中将文件引用转换为 Data URL。发送本地素材时请带上 `version: "video.v1"`。
 

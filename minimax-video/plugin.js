@@ -336,12 +336,24 @@ function normalizeRequestBody(value, model) {
   const prompt = requireNonEmptyString(body.prompt, 'prompt');
   validateMediaInputs(body.media_inputs);
 
-  return {
+  const requestBody = {
     ...body,
     version: 'video.v1',
     model,
     prompt,
   };
+
+  if (String(model).toLowerCase() === 'minimax-h3-lh') {
+    delete requestBody.options;
+    delete requestBody.generate_audio;
+    delete requestBody.reference_image_count;
+    delete requestBody.image_count;
+    delete requestBody.video_count;
+    delete requestBody.audio_count;
+    delete requestBody.seconds;
+  }
+
+  return requestBody;
 }
 
 export const protocols = {

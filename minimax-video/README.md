@@ -29,7 +29,7 @@ The configured upstream must implement `POST /v1/videos`, `GET /v1/videos/{id}`,
 
 ## Request fields
 
-Send JSON with a non-empty `prompt`. `duration_seconds`, `resolution`, `aspect_ratio`, and `options.generate_audio` are forwarded as supplied, so the upstream service decides which values it accepts. Media inputs support a non-empty `url` or raw `base64` value, with optional `mime_type` for Base64. URL values are forwarded without scheme validation. The plugin checks the normalized media kind, role, and source shape, while upstream capability and count limits remain upstream concerns.
+Send JSON with a non-empty `prompt`. `duration_seconds`, `resolution`, `aspect_ratio`, and media inputs are forwarded as supplied. When the upstream model is `minimax-h3-lh`, the plugin removes `options`, top-level `generate_audio`, and the billing-only fields `reference_image_count`, `image_count`, `video_count`, `audio_count`, and `seconds` before submission. Media inputs support a non-empty `url` or raw `base64` value, with optional `mime_type` for Base64. URL values are forwarded without scheme validation. The plugin checks the normalized media kind, role, and source shape, while upstream capability and count limits remain upstream concerns.
 
 For local files, submit `multipart/form-data` with one `payload` field containing the JSON request and one file field for each `media_inputs[].file` value. The gateway converts those file references into Data URLs in the upstream JSON request. Include `version: "video.v1"` when sending local media.
 
