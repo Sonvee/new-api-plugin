@@ -17,7 +17,7 @@ Create a **Task Plugin** channel and bind `sonvee_muse-video`.
 
 ## Models and endpoints
 
-Clients use New API's OpenAI-compatible video endpoints.
+Clients submit the normalized `video.v1` request fields through New API's video endpoint.
 
 | Endpoint | Model |
 | --- | --- |
@@ -29,14 +29,16 @@ The configured upstream must implement all three paths under the Base URL.
 
 ## Request fields
 
-The OpenAI-compatible request accepts `prompt`, `duration`, `resolution`, `ratio`, `referenceImages`, `referenceVideos`, `referenceAudios`, `first_image`, and `last_image`. The plugin converts these fields to the normalized `video.v1` fields `duration_seconds`, `aspect_ratio`, and `media_inputs` before submission, and forwards user values for the upstream service to validate.
+The request body follows the documented normalized `video.v1` protocol. Supported protocol fields include `model`, `prompt`, `duration_seconds`, `resolution`, `aspect_ratio`, `version`, `operation`, and `media_inputs`. Media entries use `kind`, `role`, and one of the documented media source fields. User-provided protocol values are forwarded for the upstream service to validate.
 
-The upstream documentation describes first and last frame requests as a pair without a ratio, and documents the supported reference-media combinations. The plugin does not enforce those capability rules. JSON and multipart requests are supported. For multipart requests, put the JSON in a `payload` field and reference each uploaded file from `media_inputs[].file`.
+Fields from other video models, including `options`, `generate_audio`, and top-level billing helper fields such as `reference_image_count`, `image_count`, `video_count`, `audio_count`, and `seconds`, are removed before the Muse request is sent upstream because they are not part of the documented Muse request schema.
+
+The upstream documentation describes first and last frame requests as a pair without `aspect_ratio`, and documents the supported reference-media combinations. The plugin does not enforce those capability rules. JSON and multipart requests are supported. For multipart requests, put the JSON in a `payload` field and reference each uploaded file from `media_inputs[].file`.
 
 ## Billing
 
-- `seconds` is the requested `duration_seconds` value. Configure the model price per second.
-- `resolution` reports the requested resolution when supplied. The current upstream documentation lists `720p`.
+- `seconds` is the requested `duration_seconds` value. Configure the model price per second.
+- `resolution` reports the requested resolution when supplied. The current upstream documentation lists `720p`.
 - `image_count`, `video_count`, and `audio_count` count the corresponding entries in `media_inputs`. First and last frames count as images.
 
 The plugin reports usage facts. Configure billing expressions and prices for `muse-video-2.0` in New API's model-pricing settings.
@@ -50,9 +52,10 @@ curl https://gateway.example.com/v1/videos \
   -d '{
     "model": "muse-video-2.0",
     "prompt": "A quiet harbor at sunrise",
-    "duration": 5,
+    "version": "video.v1",
+    "duration_seconds": 5,
     "resolution": "720p",
-    "ratio": "16:9"
+    "aspect_ratio": "16:9"
   }'
 ```
 

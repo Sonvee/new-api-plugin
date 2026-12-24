@@ -2,11 +2,11 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_muse-video',
   name: { en: 'Muse Video', zh: 'Muse Video' },
-  version: '1.0.0',
+  version: '1.0.2',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
-    en: 'OpenAI-compatible video generation with Muse Video',
-    zh: '通过 OpenAI 兼容视频接口调用 Muse Video'
+    en: 'Video generation with the Muse Video normalized protocol',
+    zh: '通过 Muse Video 归一化协议生成视频'
   },
   baseUrl: 'https://api.yy2img.ai',
   models: ['muse-video-2.0'],
@@ -152,92 +152,20 @@ function decodeMultipartBody(body) {
   return requestBody
 }
 
-function hasOwn(value, key) {
-  return Object.prototype.hasOwnProperty.call(value, key)
-}
-
-function assignAlias(target, canonical, alias) {
-  if (target[canonical] == null && target[alias] != null) {
-    target[canonical] = target[alias]
-    delete target[alias]
-  }
-}
-
-function appendStringMedia(target, source, kind, role) {
-  if (!Array.isArray(source)) return false
-  for (const value of source) {
-    target.push({
-      kind,
-      role,
-      url: value
-    })
-  }
-  return true
-}
-
-function normalizeOpenAIRequestBody(value, model) {
-  const body = requireObject(value, 'request body')
-  const requestBody = { ...body }
-  const hasOpenAIMedia = ['referenceImages', 'referenceVideos', 'referenceAudios', 'first_image', 'last_image'].some((key) =>
-    hasOwn(body, key)
-  )
-
-  assignAlias(requestBody, 'duration_seconds', 'duration')
-  assignAlias(requestBody, 'aspect_ratio', 'ratio')
-
-  if (hasOpenAIMedia) {
-    const mediaInputs = Array.isArray(body.media_inputs) ? body.media_inputs.slice() : []
-    if (appendStringMedia(mediaInputs, body.referenceImages, 'image', 'reference')) {
-      delete requestBody.referenceImages
-    }
-    if (appendStringMedia(mediaInputs, body.referenceVideos, 'video', 'reference')) {
-      delete requestBody.referenceVideos
-    }
-    if (appendStringMedia(mediaInputs, body.referenceAudios, 'audio', 'audio_reference')) {
-      delete requestBody.referenceAudios
-    }
-
-    if (body.first_image != null) {
-      mediaInputs.push({
-        kind: 'image',
-        role: 'first_frame',
-        url: body.first_image
-      })
-    }
-    if (body.last_image != null) {
-      mediaInputs.push({
-        kind: 'image',
-        role: 'last_frame',
-        url: body.last_image
-      })
-    }
-
-    if (mediaInputs.length > 0) requestBody.media_inputs = mediaInputs
-  }
-
-  delete requestBody.first_image
-  delete requestBody.last_image
-  return normalizeRequestBody(requestBody, model)
-}
-
 function normalizeRequestBody(value, model) {
   const body = requireObject(value, 'request body')
-  const requestBody = {
-    ...body,
+  return {
+    model,
+    ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
+    ...(body.duration_seconds !== undefined ? { duration_seconds: body.duration_seconds } : {}),
+    ...(body.resolution !== undefined ? { resolution: body.resolution } : {}),
+    ...(body.aspect_ratio !== undefined ? { aspect_ratio: body.aspect_ratio } : {}),
     version: body.version == null ? 'video.v1' : body.version,
-    model
+    ...(body.operation !== undefined ? { operation: body.operation } : {}),
+    ...(body.media_inputs !== undefined ? { media_inputs: body.media_inputs } : {})
   }
-
-  return requestBody
 }
 
-function normalizeForTask(value, model) {
-  const body = requireObject(value, 'request body')
-  const hasOpenAIAlias = ['duration', 'ratio', 'referenceImages', 'referenceVideos', 'referenceAudios', 'first_image', 'last_image'].some(
-    (key) => hasOwn(body, key)
-  )
-  return hasOpenAIAlias ? normalizeOpenAIRequestBody(body, model) : normalizeRequestBody(body, model)
-}
 
 export const protocols = {
   openai_video: {
@@ -254,7 +182,7 @@ export const protocols = {
         kind: 'submit',
         model,
         action: 'video',
-        requestBody: normalizeOpenAIRequestBody(requestBody, model)
+        requestBody: normalizeRequestBody(requestBody, model)
       }
     },
 
@@ -272,7 +200,7 @@ export const protocols = {
 
 export function buildSubmitRequest(ctx) {
   const model = resolveUpstreamModel(ctx)
-  const body = normalizeForTask(ctx.requestBody, model)
+  const body = normalizeRequestBody(ctx.requestBody, model)
 
   return {
     url: trimTrailingSlash(ctx.baseUrl) + '/v1/videos',
@@ -336,7 +264,7 @@ function countMediaInputs(value, kind) {
 
 export function extractUsage(ctx) {
   const model = resolveUpstreamModel(ctx)
-  const body = normalizeForTask(ctx.requestBody, model)
+  const body = normalizeRequestBody(ctx.requestBody, model)
   const usage = {
     image_count: countMediaInputs(body.media_inputs, 'image'),
 

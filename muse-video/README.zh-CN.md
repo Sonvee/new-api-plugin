@@ -15,7 +15,7 @@ Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务�
 
 ## 模型与接口
 
-客户端使用 New API 的 OpenAI 兼容视频接口。
+客户端通过 New API 视频接口提交 `video.v1` 归一化协议请求。
 
 | 接口 | 模型 |
 | --- | --- |
@@ -27,14 +27,16 @@ Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务�
 
 ## 请求字段
 
-OpenAI 兼容请求支持 `prompt`、`duration`、`resolution`、`ratio`、`referenceImages`、`referenceVideos`、`referenceAudios`、`first_image` 和 `last_image`。插件会在提交前将这些字段转换为 `video.v1` 的 `duration_seconds`、`aspect_ratio` 和 `media_inputs`，并将用户填写的值交给上游服务校验。
+请求体只按文档中的 `video.v1` 归一化协议处理。协议字段包括 `model`、`prompt`、`duration_seconds`、`resolution`、`aspect_ratio`、`version`、`operation` 和 `media_inputs`。素材项使用文档定义的 `kind`、`role` 和对应素材来源字段。用户填写的协议值直接交给上游服务校验。
 
-上游文档将首尾帧描述为成对填写且省略画幅，并规定了参考素材的组合方式。插件不在本地执行这些能力限制。插件支持 JSON 和 multipart 请求。multipart 请求将完整 JSON 放在 `payload` 字段，并在 `media_inputs[].file` 中引用对应的上传文件。
+来自其他视频模型的字段，例如 `options`、`generate_audio`，以及顶层的 `reference_image_count`、`image_count`、`video_count`、`audio_count`、`seconds` 等计费用辅助字段，会在 Muse 请求发往上游前移除，因为这些字段不属于文档定义的 Muse 请求结构。
+
+上游文档将首尾帧描述为成对填写且省略 `aspect_ratio`，并规定了参考素材的组合方式。插件不在本地执行这些能力限制。插件支持 JSON 和 multipart 请求。multipart 请求将完整 JSON 放在 `payload` 字段，并在 `media_inputs[].file` 中引用对应的上传文件。
 
 ## 计费
 
-- `seconds` 是请求中的 `duration_seconds`，请按秒配置模型价格。
-- `resolution` 在请求提供时上报对应分辨率。当前上游文档列出的分辨率为 `720p`。
+- `seconds` 是请求中的 `duration_seconds`，请按秒配置模型价格。
+- `resolution` 在请求提供时上报对应分辨率。当前上游文档列出的分辨率为 `720p`。
 - `image_count`、`video_count` 和 `audio_count` 统计 `media_inputs` 中对应类型的素材数量，首尾帧计入图片数量。
 
 插件只上报用量事实。请在 New API 的“模型定价”中为 `muse-video-2.0` 配置计费表达式和价格。
@@ -48,9 +50,10 @@ curl https://gateway.example.com/v1/videos \
   -d '{
     "model": "muse-video-2.0",
     "prompt": "日出时分的宁静港口",
-    "duration": 5,
+    "version": "video.v1",
+    "duration_seconds": 5,
     "resolution": "720p",
-    "ratio": "16:9"
+    "aspect_ratio": "16:9"
   }'
 ```
 
