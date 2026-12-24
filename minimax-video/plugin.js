@@ -6,40 +6,42 @@ export const meta = {
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'OpenAI-compatible video generation with MiniMax Video',
-    zh: '通过 OpenAI 兼容视频接口调用 MiniMax 视频',
+    zh: '通过 OpenAI 兼容视频接口调用 MiniMax 视频'
   },
   baseUrl: 'https://api.yy2img.ai',
   models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k'],
   fetchMode: 'per_task',
-  protocols: [{
-    name: 'openai_video',
-    models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k'],
-  }],
+  protocols: [
+    {
+      name: 'openai_video',
+      models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k']
+    }
+  ],
   usageSchema: {
     resolution: {
       enum: ['480p', '768p'],
-      description: { en: 'Video resolution', zh: '视频分辨率' },
+      description: { en: 'Video resolution', zh: '视频分辨率' }
     },
     image_count: {
       type: 'number',
       unit: 'count',
-      description: { en: 'Reference image count', zh: '参考图片数量' },
+      description: { en: 'Reference image count', zh: '参考图片数量' }
     },
     video_count: {
       type: 'number',
       unit: 'count',
-      description: { en: 'Reference video count', zh: '参考视频数量' },
+      description: { en: 'Reference video count', zh: '参考视频数量' }
     },
     audio_count: {
       type: 'number',
       unit: 'count',
-      description: { en: 'Reference audio count', zh: '参考音频数量' },
+      description: { en: 'Reference audio count', zh: '参考音频数量' }
     },
     seconds: {
       type: 'number',
       unit: 'second',
-      description: { en: 'Video generation duration', zh: '视频生成时长' },
-    },
+      description: { en: 'Video generation duration', zh: '视频生成时长' }
+    }
   },
   usageProfiles: [
     {
@@ -47,28 +49,28 @@ export const meta = {
       schema: {
         resolution: {
           enum: ['768p'],
-          description: { en: 'Video resolution', zh: '视频分辨率' },
+          description: { en: 'Video resolution', zh: '视频分辨率' }
         },
         image_count: {
           type: 'number',
           unit: 'count',
-          description: { en: 'Reference image count', zh: '参考图片数量' },
+          description: { en: 'Reference image count', zh: '参考图片数量' }
         },
         video_count: {
           type: 'number',
           unit: 'count',
-          description: { en: 'Reference video count', zh: '参考视频数量' },
+          description: { en: 'Reference video count', zh: '参考视频数量' }
         },
         audio_count: {
           type: 'number',
           unit: 'count',
-          description: { en: 'Reference audio count', zh: '参考音频数量' },
+          description: { en: 'Reference audio count', zh: '参考音频数量' }
         },
         seconds: {
           type: 'number',
           unit: 'second',
-          description: { en: 'Video generation duration', zh: '视频生成时长' },
-        },
+          description: { en: 'Video generation duration', zh: '视频生成时长' }
+        }
       },
       examples: [
         {
@@ -78,38 +80,38 @@ export const meta = {
             image_count: 0,
             video_count: 0,
             audio_count: 0,
-            seconds: 5,
-          },
-        },
-      ],
+            seconds: 5
+          }
+        }
+      ]
     },
     {
       models: ['minimax-h3-2k'],
       schema: {
         resolution: {
           enum: ['2k'],
-          description: { en: 'Video resolution', zh: '视频分辨率' },
+          description: { en: 'Video resolution', zh: '视频分辨率' }
         },
         image_count: {
           type: 'number',
           unit: 'count',
-          description: { en: 'Reference image count', zh: '参考图片数量' },
+          description: { en: 'Reference image count', zh: '参考图片数量' }
         },
         video_count: {
           type: 'number',
           unit: 'count',
-          description: { en: 'Reference video count', zh: '参考视频数量' },
+          description: { en: 'Reference video count', zh: '参考视频数量' }
         },
         audio_count: {
           type: 'number',
           unit: 'count',
-          description: { en: 'Reference audio count', zh: '参考音频数量' },
+          description: { en: 'Reference audio count', zh: '参考音频数量' }
         },
         seconds: {
           type: 'number',
           unit: 'second',
-          description: { en: 'Video generation duration', zh: '视频生成时长' },
-        },
+          description: { en: 'Video generation duration', zh: '视频生成时长' }
+        }
       },
       examples: [
         {
@@ -119,11 +121,11 @@ export const meta = {
             image_count: 0,
             video_count: 0,
             audio_count: 0,
-            seconds: 5,
-          },
-        },
-      ],
-    },
+            seconds: 5
+          }
+        }
+      ]
+    }
   ],
   usageExamples: [
     {
@@ -133,8 +135,8 @@ export const meta = {
         image_count: 0,
         video_count: 0,
         audio_count: 0,
-        seconds: 5,
-      },
+        seconds: 5
+      }
     },
     {
       label: '5-second 768p text-to-video',
@@ -143,56 +145,50 @@ export const meta = {
         image_count: 0,
         video_count: 0,
         audio_count: 0,
-        seconds: 5,
-      },
-    },
+        seconds: 5
+      }
+    }
   ],
   auth: 'api_key',
   keyHint: {
     en: 'Bearer API key for the upstream video service',
-    zh: '上游视频服务的 Bearer API Key',
-  },
-};
+    zh: '上游视频服务的 Bearer API Key'
+  }
+}
 
 function trimTrailingSlash(value) {
-  let result = String(value || '');
-  while (result.endsWith('/')) result = result.slice(0, -1);
-  return result;
+  let result = String(value || '')
+  while (result.endsWith('/')) result = result.slice(0, -1)
+  return result
 }
 
 function requireObject(value, name) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(name + ' must be an object');
+    throw new Error(name + ' must be an object')
   }
-  return value;
+  return value
 }
 
 function requireNonEmptyString(value, name) {
   if (typeof value !== 'string' || !value.trim()) {
-    throw new Error(name + ' must be a non-empty string');
+    throw new Error(name + ' must be a non-empty string')
   }
-  return value.trim();
+  return value.trim()
 }
 
 function validateClientModel(value) {
-  const model = requireNonEmptyString(value, 'model').toLowerCase();
-  if (
-    model !== 'minimax-h3' &&
-    model !== 'minimax-h3-768p' &&
-    model !== 'minimax-h3-2k'
-  ) {
-    throw new Error('model must be minimax-h3, minimax-h3-768p, or minimax-h3-2k');
+  const model = requireNonEmptyString(value, 'model').toLowerCase()
+  if (model !== 'minimax-h3' && model !== 'minimax-h3-768p' && model !== 'minimax-h3-2k') {
+    throw new Error('model must be minimax-h3, minimax-h3-768p, or minimax-h3-2k')
   }
-  return model;
+  return model
 }
 
 function resolveUpstreamModel(ctx) {
-  const model = validateClientModel(ctx.model);
-  const upstreamModel = typeof ctx.upstreamModel === 'string'
-    ? ctx.upstreamModel.trim()
-    : '';
+  const model = validateClientModel(ctx.model)
+  const upstreamModel = typeof ctx.upstreamModel === 'string' ? ctx.upstreamModel.trim() : ''
 
-  return upstreamModel || model;
+  return upstreamModel || model
 }
 
 function isFileReference(value) {
@@ -202,277 +198,263 @@ function isFileReference(value) {
     !Array.isArray(value) &&
     typeof value.__fileRef === 'string' &&
     value.__fileRef.trim() &&
-    value.encoding === 'dataUrl',
-  );
+    value.encoding === 'dataUrl'
+  )
 }
 
 function validateMediaInputs(value) {
-  if (value == null) return;
-  if (!Array.isArray(value)) throw new Error('media_inputs must be an array');
+  if (value == null) return
+  if (!Array.isArray(value)) throw new Error('media_inputs must be an array')
 
-  const roles = { image: 'reference', video: 'reference', audio: 'audio_reference' };
+  const roles = { image: 'reference', video: 'reference', audio: 'audio_reference' }
 
   for (const item of value) {
-    requireObject(item, 'media_inputs item');
-    const kind = requireNonEmptyString(item.kind, 'media_inputs[].kind');
-    const role = requireNonEmptyString(item.role, 'media_inputs[].role');
+    requireObject(item, 'media_inputs item')
+    const kind = requireNonEmptyString(item.kind, 'media_inputs[].kind')
+    const role = requireNonEmptyString(item.role, 'media_inputs[].role')
 
     if (!Object.prototype.hasOwnProperty.call(roles, kind)) {
-      throw new Error('media_inputs[].kind must be image, video, or audio');
+      throw new Error('media_inputs[].kind must be image, video, or audio')
     }
     if (role !== roles[kind]) {
-      throw new Error('media_inputs[].role is unsupported for ' + kind);
+      throw new Error('media_inputs[].role is unsupported for ' + kind)
     }
 
     if (item.file != null) {
-      throw new Error('media_inputs[].file requires multipart/form-data with a payload field');
+      throw new Error('media_inputs[].file requires multipart/form-data with a payload field')
     }
 
-    const hasUrl = item.url != null;
-    const hasBase64 = item.base64 != null;
+    const hasUrl = item.url != null
+    const hasBase64 = item.base64 != null
     if (hasUrl === hasBase64) {
-      throw new Error('media_inputs item must include exactly one of url or base64');
+      throw new Error('media_inputs item must include exactly one of url or base64')
     }
 
     if (hasUrl) {
       if (!isFileReference(item.url)) {
-        requireNonEmptyString(item.url, 'media_inputs[].url');
+        requireNonEmptyString(item.url, 'media_inputs[].url')
       }
       if (item.mime_type != null) {
-        throw new Error('media_inputs[].mime_type can only be used with base64');
+        throw new Error('media_inputs[].mime_type can only be used with base64')
       }
     } else {
-      requireNonEmptyString(item.base64, 'media_inputs[].base64');
+      requireNonEmptyString(item.base64, 'media_inputs[].base64')
       if (item.mime_type != null) {
-        requireNonEmptyString(item.mime_type, 'media_inputs[].mime_type');
+        requireNonEmptyString(item.mime_type, 'media_inputs[].mime_type')
       }
     }
   }
 }
 
 function decodeMultipartBody(body) {
-  const fields = requireObject(body.fields, 'multipart fields');
-  const payloadValues = fields.payload;
-  if (
-    !Array.isArray(payloadValues) ||
-    payloadValues.length !== 1 ||
-    typeof payloadValues[0] !== 'string'
-  ) {
-    throw new Error('multipart field payload must contain exactly one JSON value');
+  const fields = requireObject(body.fields, 'multipart fields')
+  const payloadValues = fields.payload
+  if (!Array.isArray(payloadValues) || payloadValues.length !== 1 || typeof payloadValues[0] !== 'string') {
+    throw new Error('multipart field payload must contain exactly one JSON value')
   }
 
-  let requestBody;
+  let requestBody
   try {
-    requestBody = JSON.parse(payloadValues[0]);
+    requestBody = JSON.parse(payloadValues[0])
   } catch {
-    throw new Error('multipart field payload must contain valid JSON');
+    throw new Error('multipart field payload must contain valid JSON')
   }
-  requireObject(requestBody, 'multipart payload');
+  requireObject(requestBody, 'multipart payload')
 
-  const filesByField = new Map();
-  const files = Array.isArray(body.files) ? body.files : [];
+  const filesByField = new Map()
+  const files = Array.isArray(body.files) ? body.files : []
   for (const file of files) {
-    requireObject(file, 'multipart file');
-    const field = requireNonEmptyString(file.field, 'multipart file field');
+    requireObject(file, 'multipart file')
+    const field = requireNonEmptyString(file.field, 'multipart file field')
     if (filesByField.has(field)) {
-      throw new Error('multipart file fields must be unique');
+      throw new Error('multipart file fields must be unique')
     }
-    filesByField.set(field, file);
+    filesByField.set(field, file)
   }
 
   if (Array.isArray(requestBody.media_inputs)) {
     for (const item of requestBody.media_inputs) {
       if (!item || typeof item !== 'object' || Array.isArray(item) || item.file == null) {
-        continue;
+        continue
       }
 
       if (item.url != null || item.base64 != null) {
-        throw new Error('media_inputs item must include exactly one of url, base64, or file');
+        throw new Error('media_inputs item must include exactly one of url, base64, or file')
       }
 
-      const field = requireNonEmptyString(item.file, 'media_inputs[].file');
-      const file = filesByField.get(field);
+      const field = requireNonEmptyString(item.file, 'media_inputs[].file')
+      const file = filesByField.get(field)
       if (!file) {
-        throw new Error('multipart file field not found: ' + field);
+        throw new Error('multipart file field not found: ' + field)
       }
 
-      const fileRef = requireNonEmptyString(file.ref, 'multipart file reference');
+      const fileRef = requireNonEmptyString(file.ref, 'multipart file reference')
       item.url = {
         __fileRef: fileRef,
         encoding: 'dataUrl',
-        ...(typeof file.mimeType === 'string' && file.mimeType.trim()
-          ? { mimeType: file.mimeType.trim() }
-          : {}),
-      };
-      delete item.file;
+        ...(typeof file.mimeType === 'string' && file.mimeType.trim() ? { mimeType: file.mimeType.trim() } : {})
+      }
+      delete item.file
     }
   }
 
-  return requestBody;
+  return requestBody
 }
 
 function countMediaInputs(value, kind) {
-  if (!Array.isArray(value)) return 0;
+  if (!Array.isArray(value)) return 0
 
   return value.reduce((count, item) => {
-    if (!item || typeof item.kind !== 'string') return count;
-    return item.kind.trim().toLowerCase() === kind ? count + 1 : count;
-  }, 0);
+    if (!item || typeof item.kind !== 'string') return count
+    return item.kind.trim().toLowerCase() === kind ? count + 1 : count
+  }, 0)
 }
 
 function normalizeUsageResolution(value) {
-  if (value == null || !String(value).trim()) return null;
+  if (value == null || !String(value).trim()) return null
 
-  const normalized = String(value).trim().toLowerCase();
-  const knownValues = ['480p', '768p', '2k'];
-  return knownValues.includes(normalized) ? normalized : null;
+  const normalized = String(value).trim().toLowerCase()
+  const knownValues = ['480p', '768p', '2k']
+  return knownValues.includes(normalized) ? normalized : null
 }
 
 function normalizeRequestBody(value, model) {
-  const body = requireObject(value, 'request body');
+  const body = requireObject(value, 'request body')
   if (body.version != null && body.version !== 'video.v1') {
-    throw new Error('version must be video.v1');
+    throw new Error('version must be video.v1')
   }
-  const prompt = requireNonEmptyString(body.prompt, 'prompt');
-  validateMediaInputs(body.media_inputs);
+  const prompt = requireNonEmptyString(body.prompt, 'prompt')
+  validateMediaInputs(body.media_inputs)
 
   const requestBody = {
     ...body,
     version: 'video.v1',
     model,
-    prompt,
-  };
-
-  if (String(model).toLowerCase() === 'minimax-h3-lh') {
-    delete requestBody.options;
-    delete requestBody.generate_audio;
-    delete requestBody.reference_image_count;
-    delete requestBody.image_count;
-    delete requestBody.video_count;
-    delete requestBody.audio_count;
-    delete requestBody.seconds;
+    prompt
   }
 
-  return requestBody;
+  if (String(model).toLowerCase() === 'minimax-h3-lh') {
+    delete requestBody.options
+    delete requestBody.generate_audio
+    delete requestBody.reference_image_count
+    delete requestBody.image_count
+    delete requestBody.video_count
+    delete requestBody.audio_count
+    delete requestBody.seconds
+  }
+
+  return requestBody
 }
 
 export const protocols = {
   openai_video: {
     decodeRequest(ctx) {
-      const body = requireObject(ctx.body, 'request body');
+      const body = requireObject(ctx.body, 'request body')
       if (body.kind !== 'json' && body.kind !== 'multipart') {
-        throw new Error('JSON or multipart body required');
+        throw new Error('JSON or multipart body required')
       }
 
-      const requestBody = body.kind === 'multipart'
-        ? decodeMultipartBody(body)
-        : body.value;
-      const clientModel = typeof ctx.model === 'string' && ctx.model.trim()
-        ? ctx.model
-        : requestBody?.model;
-      const model = validateClientModel(clientModel);
+      const requestBody = body.kind === 'multipart' ? decodeMultipartBody(body) : body.value
+      const clientModel = typeof ctx.model === 'string' && ctx.model.trim() ? ctx.model : requestBody?.model
+      const model = validateClientModel(clientModel)
       return {
         kind: 'submit',
         model,
         action: 'video',
-        requestBody: normalizeRequestBody(requestBody, model),
-      };
+        requestBody: normalizeRequestBody(requestBody, model)
+      }
     },
 
     render(ctx, task) {
-      const data = task.data;
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+      const data = task.data
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return {}
 
-      const result = { ...data };
-      if (result.video_url && !result.url) result.url = result.video_url;
-      if (!result.video && result.url) result.video = result.url;
-      return result;
-    },
-  },
-};
+      const result = { ...data }
+      if (result.video_url && !result.url) result.url = result.video_url
+      if (!result.video && result.url) result.video = result.url
+      return result
+    }
+  }
+}
 
 export function buildSubmitRequest(ctx) {
-  const model = resolveUpstreamModel(ctx);
-  const body = normalizeRequestBody(ctx.requestBody, model);
+  const model = resolveUpstreamModel(ctx)
+  const body = normalizeRequestBody(ctx.requestBody, model)
 
   return {
     url: trimTrailingSlash(ctx.baseUrl) + '/v1/videos',
     method: 'POST',
     headers: {
       Authorization: ctx.authHeader,
-      'Content-Type': 'application/json',
+      'Content-Type': 'application/json'
     },
-    body,
-  };
+    body
+  }
 }
 
 export function parseSubmitResponse(ctx, response) {
-  const body = requireObject(response.body, 'submit response');
-  const taskId = requireNonEmptyString(body.id, 'submit response id');
-  return { taskId, taskData: body };
+  const body = requireObject(response.body, 'submit response')
+  const taskId = requireNonEmptyString(body.id, 'submit response id')
+  return { taskId, taskData: body }
 }
 
 export function buildQueryRequest(ctx) {
   return {
     url: trimTrailingSlash(ctx.baseUrl) + '/v1/videos/' + encodeURIComponent(ctx.taskId),
     method: 'GET',
-    headers: { Authorization: ctx.authHeader },
-  };
+    headers: { Authorization: ctx.authHeader }
+  }
 }
 
 export function parseTaskResult(ctx, body) {
-  const data = requireObject(body, 'query response');
-  const status = typeof data.status === 'string' ? data.status.toLowerCase() : '';
+  const data = requireObject(body, 'query response')
+  const status = typeof data.status === 'string' ? data.status.toLowerCase() : ''
 
-  if (status === 'queued') return { status: 'QUEUED' };
-  if (status === 'in_progress') return { status: 'IN_PROGRESS' };
-  if (status === 'completed') return { status: 'SUCCESS' };
+  if (status === 'queued') return { status: 'QUEUED' }
+  if (status === 'in_progress') return { status: 'IN_PROGRESS' }
+  if (status === 'completed') return { status: 'SUCCESS' }
 
   if (status === 'failed') {
-    let reason = 'Video generation failed';
+    let reason = 'Video generation failed'
     if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
-      reason = data.error.message;
+      reason = data.error.message
     } else if (typeof data.message === 'string') {
-      reason = data.message;
+      reason = data.message
     }
-    return { status: 'FAILURE', reason };
+    return { status: 'FAILURE', reason }
   }
 
   if (status === 'cancelled' || status === 'canceled' || status === 'expired') {
-    return { status: 'FAILURE', reason: 'Video task ' + status };
+    return { status: 'FAILURE', reason: 'Video task ' + status }
   }
 
-  return { status: 'UNKNOWN' };
+  return { status: 'UNKNOWN' }
 }
 
 export function extractUsage(ctx) {
-  const body = requireObject(ctx.requestBody, 'request body');
-  validateMediaInputs(body.media_inputs);
+  const body = requireObject(ctx.requestBody, 'request body')
+  validateMediaInputs(body.media_inputs)
 
   return {
     image_count: countMediaInputs(body.media_inputs, 'image'),
     video_count: countMediaInputs(body.media_inputs, 'video'),
     audio_count: countMediaInputs(body.media_inputs, 'audio'),
-    ...(typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds)
-      ? { seconds: body.duration_seconds }
-      : {}),
-    ...(normalizeUsageResolution(body.resolution)
-      ? { resolution: normalizeUsageResolution(body.resolution) }
-      : {}),
-  };
+    ...(typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds) ? { seconds: body.duration_seconds } : {}),
+    ...(normalizeUsageResolution(body.resolution) ? { resolution: normalizeUsageResolution(body.resolution) } : {})
+  }
 }
 
 export function listArtifacts(task) {
-  if (task.status !== 'SUCCESS') return [];
-  return [{ key: 'video', type: 'video', mimeType: 'video/mp4' }];
+  if (task.status !== 'SUCCESS') return []
+  return [{ key: 'video', type: 'video', mimeType: 'video/mp4' }]
 }
 
 export function buildContentRequest(ctx) {
-  if (ctx.artifactKey !== 'video') throw new Error('artifact_not_found');
+  if (ctx.artifactKey !== 'video') throw new Error('artifact_not_found')
 
   return {
     url: trimTrailingSlash(ctx.baseUrl) + '/v1/videos/' + encodeURIComponent(ctx.upstreamTaskId) + '/content',
     method: ctx.clientRequest.method,
-    headers: { Authorization: ctx.authHeader },
-  };
+    headers: { Authorization: ctx.authHeader }
+  }
 }
