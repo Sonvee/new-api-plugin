@@ -22,7 +22,6 @@ export const meta = {
       enum: ['720p'],
       description: { en: 'Video resolution', zh: '视频分辨率' }
     },
-
     image_count: {
       type: 'number',
       unit: 'count',
@@ -165,7 +164,6 @@ function normalizeRequestBody(value, model) {
     ...(body.media_inputs !== undefined ? { media_inputs: body.media_inputs } : {})
   }
 }
-
 
 export const protocols = {
   openai_video: {

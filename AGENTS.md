@@ -3,8 +3,16 @@
 ## Skills
 
 - 开发、调试、测试或发布 New API 插件时，用户明确指定使用 `.agents\skills\newapi-plugin-dev` 中的 `newapi-plugin-dev` skill 时，AI 需要遵循其中的工作流与约束。
+- 开发、调试、测试或维护 New API 视频插件时，必须使用 `.agents\skills\newapi-plugin-dev` 中的 `newapi-plugin-dev` skill，并按 skill 的工作流与约束执行。
 - 非 New API 插件禁止使用 `newapi-plugin-dev` skill。
 - 不运行官方 new-api plugin lint，new-api CLI，Docker daemon。
+
+## New API 视频插件规范
+
+- 开发视频插件时，先检查目标插件目录及其 `docs` 文档，再参考仓库中最接近的现有视频插件实现。目标目录文档是上游接口字段、协议形式、模型能力和请求示例的依据，不得凭相似插件补造字段或协议。
+- 插件不得限制用户侧业务参数。不得在插件中对用户传入的时长、分辨率、画幅、operation、素材数量或素材组合增加枚举、范围、格式或组合校验；将用户填写的值交给上游处理。插件可执行文档要求的协议字段映射，以及请求传输所必需的处理。
+- 文档列出的分辨率必须保留在插件的用量 schema 中，即使当前只有一种分辨率，也要完整写出其枚举值，不得省略。
+- 按用户指定的协议和目标目录文档实现请求。文档如果有归一化协议，必须只遵守归一化协议。不得因参考插件支持其他兼容协议，就自行给新插件增加该协议或把其字段混入上游请求。
 
 ## GitHub 身份信息
 
