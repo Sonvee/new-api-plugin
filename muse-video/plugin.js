@@ -153,15 +153,35 @@ function decodeMultipartBody(body) {
 
 function normalizeRequestBody(value, model) {
   const body = requireObject(value, 'request body')
+  let mediaInputs = body.media_inputs
+
+  const hasFirstImage = body.first_image !== undefined
+  const hasLastImage = body.last_image !== undefined
+  const firstFrame = hasFirstImage ? body.first_image : body.first_frame
+  const lastFrame = hasLastImage ? body.last_image : body.last_frame
+
+  if (firstFrame !== undefined || lastFrame !== undefined) {
+    mediaInputs = Array.isArray(mediaInputs) ? mediaInputs.slice() : []
+
+    if (firstFrame !== undefined && !mediaInputs.some((item) => item && item.role === 'first_frame')) {
+      mediaInputs.push({ kind: 'image', role: 'first_frame', url: firstFrame })
+    }
+    if (lastFrame !== undefined && !mediaInputs.some((item) => item && item.role === 'last_frame')) {
+      mediaInputs.push({ kind: 'image', role: 'last_frame', url: lastFrame })
+    }
+  }
+
+  const hasFramePair = Array.isArray(mediaInputs) && mediaInputs.some((item) => item && (item.role === 'first_frame' || item.role === 'last_frame'))
+
   return {
     model,
     ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
     ...(body.duration_seconds !== undefined ? { duration_seconds: body.duration_seconds } : {}),
     ...(body.resolution !== undefined ? { resolution: body.resolution } : {}),
-    ...(body.aspect_ratio !== undefined ? { aspect_ratio: body.aspect_ratio } : {}),
+    ...(!hasFramePair && body.aspect_ratio !== undefined ? { aspect_ratio: body.aspect_ratio } : {}),
     version: body.version == null ? 'video.v1' : body.version,
     ...(body.operation !== undefined ? { operation: body.operation } : {}),
-    ...(body.media_inputs !== undefined ? { media_inputs: body.media_inputs } : {})
+    ...(mediaInputs !== undefined ? { media_inputs: mediaInputs } : {})
   }
 }
 
