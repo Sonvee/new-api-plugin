@@ -31,7 +31,7 @@ Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务�
 
 来自其他视频模型的字段，例如 `options`、`generate_audio`，以及顶层的 `reference_image_count`、`image_count`、`video_count`、`audio_count`、`seconds` 等计费用辅助字段，会在 Muse 请求发往上游前移除，因为这些字段不属于文档定义的 Muse 请求结构。
 
-上游文档将首尾帧描述为成对填写且省略 `aspect_ratio`，并规定了参考素材的组合方式。插件不在本地执行这些能力限制。插件支持 JSON 和 multipart 请求。multipart 请求将完整 JSON 放在 `payload` 字段，并在 `media_inputs[].file` 中引用对应的上传文件。
+可以只传 `first_frame`。传入 `last_frame` 时须同时提供 `first_frame`。首尾帧请求省略 `aspect_ratio`，并与普通参考素材分开提交。插件支持 JSON 和 multipart 请求。multipart 请求将完整 JSON 放在 `payload` 字段，并在 `media_inputs[].file` 中引用对应的上传文件。
 
 ## 计费
 

@@ -2,19 +2,19 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_muse-video',
   name: { en: 'Muse Video', zh: 'Muse Video' },
-  version: '1.0.2',
+  version: '1.0.4',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation with the Muse Video normalized protocol',
     zh: '通过 Muse Video 归一化协议生成视频'
   },
   baseUrl: 'https://api.yy2img.ai',
-  models: ['muse-video-2.0'],
+  models: ['muse-video-2.0', 'muse-video'],
   fetchMode: 'per_task',
   protocols: [
     {
       name: 'openai_video',
-      models: ['muse-video-2.0']
+      models: ['muse-video-2.0', 'muse-video']
     }
   ],
   usageSchema: {
@@ -171,16 +171,19 @@ function normalizeRequestBody(value, model) {
     }
   }
 
-  const hasFramePair = Array.isArray(mediaInputs) && mediaInputs.some((item) => item && (item.role === 'first_frame' || item.role === 'last_frame'))
+  const hasFrameInput = Array.isArray(mediaInputs) && mediaInputs.some((item) =>
+    item?.kind === 'image' && (item.role === 'first_frame' || item.role === 'last_frame')
+  )
+  const operation = body.operation === undefined && hasFrameInput ? 'image_to_video' : body.operation
 
   return {
     model,
     ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
     ...(body.duration_seconds !== undefined ? { duration_seconds: body.duration_seconds } : {}),
     ...(body.resolution !== undefined ? { resolution: body.resolution } : {}),
-    ...(!hasFramePair && body.aspect_ratio !== undefined ? { aspect_ratio: body.aspect_ratio } : {}),
+    ...(!hasFrameInput && body.aspect_ratio !== undefined ? { aspect_ratio: body.aspect_ratio } : {}),
     version: body.version == null ? 'video.v1' : body.version,
-    ...(body.operation !== undefined ? { operation: body.operation } : {}),
+    ...(operation !== undefined ? { operation } : {}),
     ...(mediaInputs !== undefined ? { media_inputs: mediaInputs } : {})
   }
 }

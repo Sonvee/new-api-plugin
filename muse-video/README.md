@@ -33,7 +33,7 @@ The request body follows the documented normalized `video.v1` protocol. Supporte
 
 Fields from other video models, including `options`, `generate_audio`, and top-level billing helper fields such as `reference_image_count`, `image_count`, `video_count`, `audio_count`, and `seconds`, are removed before the Muse request is sent upstream because they are not part of the documented Muse request schema.
 
-The upstream documentation describes first and last frame requests as a pair without `aspect_ratio`, and documents the supported reference-media combinations. The plugin does not enforce those capability rules. JSON and multipart requests are supported. For multipart requests, put the JSON in a `payload` field and reference each uploaded file from `media_inputs[].file`.
+A request can include `first_frame` on its own. Include `first_frame` whenever you provide `last_frame`. Omit `aspect_ratio` and keep ordinary reference media out of frame requests. JSON and multipart requests are supported. For multipart requests, put the JSON in a `payload` field and reference each uploaded file from `media_inputs[].file`.
 
 ## Billing
 
