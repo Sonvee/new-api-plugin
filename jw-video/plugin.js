@@ -32,7 +32,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_jw-video',
   name: { en: 'Jianwei Video', zh: '见微视频' },
-  version: '1.1.5',
+  version: '1.1.6',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation via the Jianwei Video API',
@@ -40,22 +40,21 @@ export const meta = {
   },
   baseUrl: 'https://transefr.api.g7zy.com',
   models: [
-    'jw-happywan',
-    'jw-happywan-c',
-    'seedance_v2.6',
-    'seedance_v2.6-c',
-    'seedance_v2.5',
-    'seedance_v2.5-c',
-    'seedance_v2.5_full',
-    'seedance_v2.5_full-c',
-    'seedance_v2.0_fast',
-    'seedance_v2.0_fast-c'
+    'happywan',
+    'happywan-c',
+    'seedance-2.6',
+    'seedance-2.6-c',
+    'seedance-2.5',
+    'seedance-2.5-c',
+    'seedance-2.5-full',
+    'seedance-2.5-full-c',
+    'seedance-2.0-fast',
+    'seedance-2.0-fast-c'
   ],
   fetchMode: 'per_task',
   protocols: ['openai_video'],
   auth: 'api_key',
-  // Keep HappyWan on the default schema so an explicit jw-happywan-c → jw-happywan
-  // channel mapping can fall back to the client model's per-video profile.
+  // Keep HappyWan on the default schema so the -c model can fall back to its per-video profile.
   usageSchema: {
     resolution: {
       enum: ['480p', '720p', '1080p'],
@@ -74,7 +73,7 @@ export const meta = {
   ],
   usageProfiles: [
     {
-      models: ['jw-happywan-c'],
+      models: ['happywan-c'],
       schema: {
         resolution: {
           enum: ['480p', '720p', '1080p'],
@@ -93,7 +92,7 @@ export const meta = {
       ]
     },
     {
-      models: ['seedance_v2.6', 'seedance_v2.5', 'seedance_v2.5_full'],
+      models: ['seedance-2.6', 'seedance-2.5', 'seedance-2.5-full'],
       schema: {
         resolution: {
           enum: ['720p', '1080p', '2k', '4k'],
@@ -112,7 +111,7 @@ export const meta = {
       ]
     },
     {
-      models: ['seedance_v2.6-c', 'seedance_v2.5-c', 'seedance_v2.5_full-c'],
+      models: ['seedance-2.6-c', 'seedance-2.5-c', 'seedance-2.5-full-c'],
       schema: {
         resolution: {
           enum: ['720p', '1080p', '2k', '4k'],
@@ -131,7 +130,7 @@ export const meta = {
       ]
     },
     {
-      models: ['seedance_v2.0_fast'],
+      models: ['seedance-2.0-fast'],
       schema: {
         resolution: {
           enum: ['720p'],
@@ -150,7 +149,7 @@ export const meta = {
       ]
     },
     {
-      models: ['seedance_v2.0_fast-c'],
+      models: ['seedance-2.0-fast-c'],
       schema: {
         resolution: {
           enum: ['720p'],
