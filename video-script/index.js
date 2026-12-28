@@ -95,39 +95,37 @@ async function main(params) {
         const status = String(task?.status ?? "").toLowerCase();
         writeLog("log", "收到视频任务状态", status || "empty");
 
-        if (status === "completed") {
-            writeLog("log", "请求 GET /videos/{id}/content");
-            const contentResponse = await http.get(
-                `/videos/${encodedTaskId}/content`,
-                {
-                    responseType: "blob",
-                },
-            );
-            const content = unwrap(contentResponse);
+        switch (status) {
+            case "completed": {
+                writeLog("log", "请求 GET /videos/{id}/content");
+                const contentResponse = await http.get(
+                    `/videos/${encodedTaskId}/content`,
+                    {
+                        responseType: "blob",
+                    },
+                );
+                const content = unwrap(contentResponse);
 
-            return {
-                status: "completed",
-                result: {
-                    blob: content,
-                },
-            };
+                return {
+                    status: "completed",
+                    result: {
+                        blob: content,
+                    },
+                };
+            }
+            case "failed":
+            case "unknown":
+            case "canceled":
+            case "cancelled":
+            case "expired":
+                return {
+                    status: "failed",
+                };
+            default:
+                return {
+                    status: "pending",
+                };
         }
-
-        if (
-            status === "failed" ||
-            status === "unknown" ||
-            status === "canceled" ||
-            status === "cancelled" ||
-            status === "expired"
-        ) {
-            return {
-                status: "failed",
-            };
-        }
-
-        return {
-            status: "pending",
-        };
     }
 
     if (typeof http?.post !== "function") {
