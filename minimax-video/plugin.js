@@ -1,3 +1,33 @@
+const imageCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Reference image count', zh: '参考图片数量' }
+}
+
+const videoCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Reference video count', zh: '参考视频数量' }
+}
+
+const audioCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Reference audio count', zh: '参考音频数量' }
+}
+
+const secondsUsage = {
+  type: 'number',
+  unit: 'second',
+  description: { en: 'Video generation duration', zh: '视频生成时长' }
+}
+
+const generationCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Video generation unit price per video', zh: '视频生成单价（按条）' }
+}
+
 export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
@@ -17,33 +47,42 @@ export const meta = {
       models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k']
     }
   ],
-  usageSchema: {
-    resolution: {
-      enum: ['480p', '768p'],
-      description: { en: 'Video resolution', zh: '视频分辨率' }
-    },
-    image_count: {
-      type: 'number',
-      unit: 'count',
-      description: { en: 'Reference image count', zh: '参考图片数量' }
-    },
-    video_count: {
-      type: 'number',
-      unit: 'count',
-      description: { en: 'Reference video count', zh: '参考视频数量' }
-    },
-    audio_count: {
-      type: 'number',
-      unit: 'count',
-      description: { en: 'Reference audio count', zh: '参考音频数量' }
-    },
-    seconds: {
-      type: 'number',
-      unit: 'second',
-      description: { en: 'Video generation duration', zh: '视频生成时长' }
-    }
-  },
   usageProfiles: [
+    {
+      models: ['minimax-h3'],
+      schema: {
+        resolution: {
+          enum: ['480p', '768p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        seconds: secondsUsage
+      },
+      examples: [
+        {
+          label: '5-second 480p text-to-video',
+          facts: {
+            resolution: '480p',
+            image_count: 0,
+            video_count: 0,
+            audio_count: 0,
+            seconds: 5
+          }
+        },
+        {
+          label: '5-second 768p text-to-video',
+          facts: {
+            resolution: '768p',
+            image_count: 0,
+            video_count: 0,
+            audio_count: 0,
+            seconds: 5
+          }
+        }
+      ]
+    },
     {
       models: ['minimax-h3-768p'],
       schema: {
@@ -51,26 +90,10 @@ export const meta = {
           enum: ['768p'],
           description: { en: 'Video resolution', zh: '视频分辨率' }
         },
-        image_count: {
-          type: 'number',
-          unit: 'count',
-          description: { en: 'Reference image count', zh: '参考图片数量' }
-        },
-        video_count: {
-          type: 'number',
-          unit: 'count',
-          description: { en: 'Reference video count', zh: '参考视频数量' }
-        },
-        audio_count: {
-          type: 'number',
-          unit: 'count',
-          description: { en: 'Reference audio count', zh: '参考音频数量' }
-        },
-        seconds: {
-          type: 'number',
-          unit: 'second',
-          description: { en: 'Video generation duration', zh: '视频生成时长' }
-        }
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        seconds: secondsUsage
       },
       examples: [
         {
@@ -92,26 +115,10 @@ export const meta = {
           enum: ['2k'],
           description: { en: 'Video resolution', zh: '视频分辨率' }
         },
-        image_count: {
-          type: 'number',
-          unit: 'count',
-          description: { en: 'Reference image count', zh: '参考图片数量' }
-        },
-        video_count: {
-          type: 'number',
-          unit: 'count',
-          description: { en: 'Reference video count', zh: '参考视频数量' }
-        },
-        audio_count: {
-          type: 'number',
-          unit: 'count',
-          description: { en: 'Reference audio count', zh: '参考音频数量' }
-        },
-        seconds: {
-          type: 'number',
-          unit: 'second',
-          description: { en: 'Video generation duration', zh: '视频生成时长' }
-        }
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        seconds: secondsUsage
       },
       examples: [
         {
@@ -125,28 +132,6 @@ export const meta = {
           }
         }
       ]
-    }
-  ],
-  usageExamples: [
-    {
-      label: '5-second 480p text-to-video',
-      facts: {
-        resolution: '480p',
-        image_count: 0,
-        video_count: 0,
-        audio_count: 0,
-        seconds: 5
-      }
-    },
-    {
-      label: '5-second 768p text-to-video',
-      facts: {
-        resolution: '768p',
-        image_count: 0,
-        video_count: 0,
-        audio_count: 0,
-        seconds: 5
-      }
     }
   ],
   auth: 'api_key',
