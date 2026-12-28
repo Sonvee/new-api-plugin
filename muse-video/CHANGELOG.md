@@ -1,15 +1,15 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_muse-video"
-version: "1.1.1"
+version: "1.1.2"
 locale: "en"
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [1.1.1]
+## [1.1.2]
 
 ### Changed
 
-- Map upstream video task statuses with a switch while preserving the existing status mappings.
+- Report per-generation usage when either the client or upstream model uses a `-c` model profile.

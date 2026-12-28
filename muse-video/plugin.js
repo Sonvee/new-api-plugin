@@ -32,7 +32,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_muse-video',
   name: { en: 'Muse Video', zh: 'Muse Video' },
-  version: '1.1.1',
+  version: '1.1.2',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation with the Muse Video normalized protocol',
@@ -375,8 +375,10 @@ function countMediaInputs(value, kind) {
 export function extractUsage(ctx) {
   const targetModel = resolveUpstreamModel(ctx)
   const clientModel = resolveClientModel(ctx).trim().toLowerCase()
-  const profile = meta.usageProfiles.find((entry) => entry.models.includes(targetModel)) ||
-    meta.usageProfiles.find((entry) => entry.models.includes(clientModel))
+  const upstreamModel = targetModel.trim().toLowerCase()
+  const clientProfile = meta.usageProfiles.find((entry) => entry.models.includes(clientModel))
+  const upstreamProfile = meta.usageProfiles.find((entry) => entry.models.includes(upstreamModel))
+  const reportsCount = Boolean(clientProfile?.schema.count || upstreamProfile?.schema.count)
   const body = normalizeRequestBody(ctx.requestBody, targetModel)
   const usage = {
     image_count: countMediaInputs(body.media_inputs, 'image'),
@@ -388,7 +390,7 @@ export function extractUsage(ctx) {
     usage.resolution = body.resolution
   }
 
-  if (profile?.schema.count) {
+  if (reportsCount) {
     usage.count = 1
   } else if (typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds)) {
     usage.seconds = body.duration_seconds

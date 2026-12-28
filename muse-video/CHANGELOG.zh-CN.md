@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_muse-video"
-version: "1.1.1"
+version: "1.1.2"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.1.1]
+## [1.1.2]
 
 ### Changed
 
-- 使用 switch 映射上游视频任务状态，保留现有状态映射行为。
+- 客户端模型或上游模型匹配 `-c` 按次模型配置时，均按次报告用量。
