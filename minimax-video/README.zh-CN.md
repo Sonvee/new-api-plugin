@@ -27,7 +27,7 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 ## 请求字段
 
-发送 JSON 请求，`prompt` 不能为空。`duration_seconds`、`resolution`、`aspect_ratio` 和素材字段会按原值透传。当上游型号为 `minimax-h3-lh` 时，插件会在提交前移除 `options`、顶层 `generate_audio`，以及仅用于计费的 `reference_image_count`、`image_count`、`video_count`、`audio_count` 和 `seconds`。素材项支持非空 `url` 或原始 `base64` 字段，Base64 可附带 `mime_type`。插件不会校验 URL 协议。插件只检查归一化素材的类型、角色和来源字段结构，素材数量及时长等能力限制由上游处理。
+发送 JSON 请求时，`prompt` 不能为空，请按上游型号文档填写 `video.v1` 归一化字段。`duration_seconds`、`resolution`、`aspect_ratio` 和素材字段会按原值透传。素材项支持非空 `url` 或原始 `base64` 字段，Base64 可附带 `mime_type`。插件不会校验 URL 协议。插件只检查归一化素材的类型、角色和来源字段结构，素材数量及时长等能力限制由上游处理。
 
 本地文件可通过 `multipart/form-data` 上传。表单中使用一个 `payload` 字段放完整 JSON 请求，并为每个 `media_inputs[].file` 填写的名称添加一个文件字段。网关会在上游 JSON 请求中将文件引用转换为 Data URL。发送本地素材时请带上 `version: "video.v1"`。
 
@@ -40,6 +40,8 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 请在 New API 的“模型定价”中分别配置各模型的计费表达式和价格。渠道映射到插件声明的其他模型时，优先使用映射目标的用量配置。
 
+接入文档中的固定 768p 型号时，使用 `minimax-h3-768p-c`、默认模型映射和 `u("count")`。上游收到的模型 ID 为 `minimax-h3-768p`，支持 4 至 15 秒，最多 9 张参考图和 3 段参考音频。上游按条收取固定费用，参考素材包含在单条费用内。
+
 ## 示例
 
 ```bash
@@ -47,7 +49,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "minimax-h3",
+    "model": "minimax-h3-768p-c",
     "prompt": "日出时分，安静的湖面",
     "duration_seconds": 5,
     "resolution": "768p",

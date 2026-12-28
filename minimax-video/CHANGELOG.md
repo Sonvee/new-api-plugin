@@ -1,15 +1,15 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_minimax-video"
-version: "1.1.0"
+version: "1.1.1"
 locale: "en"
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [1.1.0]
+## [1.1.1]
 
-### Added
+### Fixed
 
-- Add per-video billing for `minimax-h3-c`, `minimax-h3-768p-c`, and `minimax-h3-2k-c`.
+- Preserve request fields when a channel uses model mapping.

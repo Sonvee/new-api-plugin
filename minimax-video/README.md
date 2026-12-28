@@ -29,7 +29,7 @@ The configured upstream must implement `POST /v1/videos`, `GET /v1/videos/{id}`,
 
 ## Request fields
 
-Send JSON with a non-empty `prompt`. `duration_seconds`, `resolution`, `aspect_ratio`, and media inputs are forwarded as supplied. When the upstream model is `minimax-h3-lh`, the plugin removes `options`, top-level `generate_audio`, and the billing-only fields `reference_image_count`, `image_count`, `video_count`, `audio_count`, and `seconds` before submission. Media inputs support a non-empty `url` or raw `base64` value, with optional `mime_type` for Base64. URL values are forwarded without scheme validation. The plugin checks the normalized media kind, role, and source shape, while upstream capability and count limits remain upstream concerns.
+Send JSON with a non-empty `prompt` and use the normalized `video.v1` fields documented for the upstream model. `duration_seconds`, `resolution`, `aspect_ratio`, and media inputs are forwarded as supplied. Media inputs support a non-empty `url` or raw `base64` value, with optional `mime_type` for Base64. URL values are forwarded without scheme validation. The plugin checks the normalized media kind, role, and source shape, while upstream capability and count limits remain upstream concerns.
 
 For local files, submit `multipart/form-data` with one `payload` field containing the JSON request and one file field for each `media_inputs[].file` value. The gateway converts those file references into Data URLs in the upstream JSON request. Include `version: "video.v1"` when sending local media.
 
@@ -42,6 +42,8 @@ For local files, submit `multipart/form-data` with one `payload` field containin
 
 Configure billing expressions and prices for each model in New API's model-pricing settings. If a channel maps to another model declared by the plugin, the mapped model's usage profile takes precedence.
 
+For the documented fixed-768p model, use `minimax-h3-768p-c` with the default mapping and `u("count")`. The upstream receives `minimax-h3-768p` and supports 4 to 15 seconds with up to nine reference images and three reference audio clips. The upstream charges a flat rate per video and includes reference media in that rate.
+
 ## Example
 
 ```bash
@@ -49,7 +51,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "minimax-h3",
+    "model": "minimax-h3-768p-c",
     "prompt": "A quiet lake at sunrise",
     "duration_seconds": 5,
     "resolution": "768p",

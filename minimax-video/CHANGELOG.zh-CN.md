@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_minimax-video"
-version: "1.1.0"
+version: "1.1.1"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.1.0]
+## [1.1.1]
 
-### Added
+### Fixed
 
-- 新增按次计费的 `minimax-h3-c`、`minimax-h3-768p-c` 和 `minimax-h3-2k-c` 模型。
+- 渠道使用模型映射时保留请求字段。

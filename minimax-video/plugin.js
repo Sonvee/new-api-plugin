@@ -32,7 +32,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
   name: { en: 'MiniMax Video', zh: 'MiniMax Video' },
-  version: '1.1.0',
+  version: '1.1.1',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation with the MiniMax Video normalized protocol',
@@ -382,24 +382,12 @@ function normalizeRequestBody(value, model) {
   const prompt = requireNonEmptyString(body.prompt, 'prompt')
   validateMediaInputs(body.media_inputs)
 
-  const requestBody = {
+  return {
     ...body,
     version: 'video.v1',
     model,
     prompt
   }
-
-  if (String(model).toLowerCase() === 'minimax-h3-lh') {
-    delete requestBody.options
-    delete requestBody.generate_audio
-    delete requestBody.reference_image_count
-    delete requestBody.image_count
-    delete requestBody.video_count
-    delete requestBody.audio_count
-    delete requestBody.seconds
-  }
-
-  return requestBody
 }
 
 export const protocols = {

@@ -351,7 +351,7 @@
       }
     },
     {
-      "name": "unsupported audio and usage fields are removed for minimax-h3-lh",
+      "name": "mapped minimax-h3-lh receives its normalized image-reference request",
       "hook": "buildSubmitRequest",
       "args": [{
         "model": "minimax-h3",
@@ -363,13 +363,6 @@
           "duration_seconds": 5,
           "resolution": "480p",
           "aspect_ratio": "16:9",
-          "options": {"generate_audio": false},
-          "generate_audio": false,
-          "reference_image_count": 1,
-          "image_count": 1,
-          "video_count": 0,
-          "audio_count": 0,
-          "seconds": 5,
           "media_inputs": [{
             "kind": "image",
             "role": "reference",
@@ -503,14 +496,22 @@
       }
     },
     {
-      "name": "per-video model submits using the base upstream model ID",
+      "name": "fixed 768p per-video model sends the documented normalized request",
       "hook": "buildSubmitRequest",
       "args": [{
         "model": "minimax-h3-768p-c",
-        "upstreamModel": "minimax-h3-768p-c",
         "baseUrl": "https://api.yy2img.ai",
         "authHeader": "Bearer example-key",
-        "requestBody": {"prompt": "A quiet lake", "duration_seconds": 5, "resolution": "768p"}
+        "requestBody": {
+          "prompt": "A quiet lake",
+          "duration_seconds": 15,
+          "resolution": "768p",
+          "aspect_ratio": "16:9",
+          "media_inputs": [
+            {"role": "reference", "kind": "image", "url": "https://media.example.org/image1.jpg"},
+            {"role": "audio_reference", "kind": "audio", "url": "https://media.example.org/audio2.mp3"}
+          ]
+        }
       }],
       "expected": {
         "url": "https://api.yy2img.ai/v1/videos",
@@ -520,10 +521,31 @@
           "version": "video.v1",
           "model": "minimax-h3-768p",
           "prompt": "A quiet lake",
-          "duration_seconds": 5,
-          "resolution": "768p"
+          "duration_seconds": 15,
+          "resolution": "768p",
+          "aspect_ratio": "16:9",
+          "media_inputs": [
+            {"role": "reference", "kind": "image", "url": "https://media.example.org/image1.jpg"},
+            {"role": "audio_reference", "kind": "audio", "url": "https://media.example.org/audio2.mp3"}
+          ]
         }
       }
+    },
+    {
+      "name": "fixed 768p usage bills one video for a 15-second request with references",
+      "hook": "extractUsage",
+      "args": [{
+        "model": "minimax-h3-768p-c",
+        "requestBody": {
+          "duration_seconds": 15,
+          "resolution": "768p",
+          "media_inputs": [
+            {"role": "reference", "kind": "image", "url": "https://media.example.org/image1.jpg"},
+            {"role": "audio_reference", "kind": "audio", "url": "https://media.example.org/audio2.mp3"}
+          ]
+        }
+      }],
+      "expected": {"count": 1, "resolution": "768p", "image_count": 1, "video_count": 0, "audio_count": 1}
     },
     {
       "name": "per-video usage counts one task and retains reference counts",
