@@ -53,7 +53,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake at sunrise",
           "duration_seconds": 6,
           "resolution": "768p",
@@ -88,7 +88,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "media_inputs": [
@@ -122,11 +122,11 @@
       }],
       "expected": {
         "kind": "submit",
-        "model": "MiniMax-H3",
+        "model": "minimax-h3",
         "action": "video",
         "requestBody": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "media_inputs": [{
@@ -172,7 +172,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "media_inputs": [{
@@ -258,7 +258,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "resolution": "1080p"
@@ -287,7 +287,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "aspect_ratio": "2:1"
@@ -315,7 +315,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 16
         }
@@ -343,7 +343,7 @@
         },
         "body": {
           "version": "video.v1",
-          "model": "MiniMax-H3",
+          "model": "minimax-h3",
           "prompt": "A quiet lake",
           "duration_seconds": 5,
           "options": {"generate_audio": false}
@@ -409,7 +409,7 @@
           "duration_seconds": 5
         }
       }],
-      "expectedError": "model must be MiniMax-H3"
+      "expectedError": "model must be one of: minimax-h3, minimax-h3-c, minimax-h3-768p, minimax-h3-768p-c, minimax-h3-2k, minimax-h3-2k-c"
     },
     {
       "name": "submit response requires a task id",
@@ -501,6 +501,43 @@
         "seconds": 6,
         "resolution": "768p"
       }
+    },
+    {
+      "name": "per-video model submits using the base upstream model ID",
+      "hook": "buildSubmitRequest",
+      "args": [{
+        "model": "minimax-h3-768p-c",
+        "upstreamModel": "minimax-h3-768p-c",
+        "baseUrl": "https://api.yy2img.ai",
+        "authHeader": "Bearer example-key",
+        "requestBody": {"prompt": "A quiet lake", "duration_seconds": 5, "resolution": "768p"}
+      }],
+      "expected": {
+        "url": "https://api.yy2img.ai/v1/videos",
+        "method": "POST",
+        "headers": {"Authorization": "Bearer example-key", "Content-Type": "application/json"},
+        "body": {
+          "version": "video.v1",
+          "model": "minimax-h3-768p",
+          "prompt": "A quiet lake",
+          "duration_seconds": 5,
+          "resolution": "768p"
+        }
+      }
+    },
+    {
+      "name": "per-video usage counts one task and retains reference counts",
+      "hook": "extractUsage",
+      "args": [{
+        "model": "minimax-h3-c",
+        "upstreamModel": "minimax-h3-lh",
+        "requestBody": {
+          "duration_seconds": 6,
+          "resolution": "480p",
+          "media_inputs": [{"kind": "image", "role": "reference", "url": "https://media.example.org/lake.jpg"}]
+        }
+      }],
+      "expected": {"count": 1, "resolution": "480p", "image_count": 1, "video_count": 0, "audio_count": 0}
     },
     {
       "name": "success exposes video artifact",

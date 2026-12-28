@@ -32,19 +32,27 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
   name: { en: 'MiniMax Video', zh: 'MiniMax Video' },
-  version: '1.0.4',
+  version: '1.1.0',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation with the MiniMax Video normalized protocol',
     zh: '通过 MiniMax Video 归一化协议生成视频'
   },
   baseUrl: 'https://api.yy2img.ai',
-  models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k'],
+  models: [
+    'minimax-h3', 'minimax-h3-c',
+    'minimax-h3-768p', 'minimax-h3-768p-c',
+    'minimax-h3-2k', 'minimax-h3-2k-c'
+  ],
   fetchMode: 'per_task',
   protocols: [
     {
       name: 'openai_video',
-      models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k']
+      models: [
+        'minimax-h3', 'minimax-h3-c',
+        'minimax-h3-768p', 'minimax-h3-768p-c',
+        'minimax-h3-2k', 'minimax-h3-2k-c'
+      ]
     }
   ],
   usageProfiles: [
@@ -132,6 +140,67 @@ export const meta = {
           }
         }
       ]
+    },
+    {
+      models: ['minimax-h3-c'],
+      schema: {
+        resolution: {
+          enum: ['480p', '768p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        count: generationCountUsage
+      },
+      examples: [
+        {
+          label: 'One 480p video',
+          facts: { resolution: '480p', image_count: 0, video_count: 0, audio_count: 0, count: 1 }
+        },
+        {
+          label: 'One 768p video',
+          facts: { resolution: '768p', image_count: 0, video_count: 0, audio_count: 0, count: 1 }
+        }
+      ]
+    },
+    {
+      models: ['minimax-h3-768p-c'],
+      schema: {
+        resolution: {
+          enum: ['768p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        count: generationCountUsage
+      },
+      examples: [
+        {
+          label: 'One 768p video',
+          facts: { resolution: '768p', image_count: 0, video_count: 0, audio_count: 0, count: 1 }
+        }
+      ]
+    },
+    {
+      models: ['minimax-h3-2k-c'],
+      schema: {
+        resolution: {
+          enum: ['2k'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        count: generationCountUsage
+      },
+      examples: [
+        {
+          label: 'One 2k video',
+          facts: { resolution: '2k', image_count: 0, video_count: 0, audio_count: 0, count: 1 }
+        }
+      ]
     }
   ],
   auth: 'api_key',
@@ -163,8 +232,8 @@ function requireNonEmptyString(value, name) {
 
 function validateClientModel(value) {
   const model = requireNonEmptyString(value, 'model').toLowerCase()
-  if (model !== 'minimax-h3' && model !== 'minimax-h3-768p' && model !== 'minimax-h3-2k') {
-    throw new Error('model must be minimax-h3, minimax-h3-768p, or minimax-h3-2k')
+  if (!meta.models.includes(model)) {
+    throw new Error('model must be one of: ' + meta.models.join(', '))
   }
   return model
 }
@@ -172,8 +241,13 @@ function validateClientModel(value) {
 function resolveUpstreamModel(ctx) {
   const model = validateClientModel(ctx.model)
   const upstreamModel = typeof ctx.upstreamModel === 'string' ? ctx.upstreamModel.trim() : ''
+  const targetModel = upstreamModel || model
+  const alias = targetModel.toLowerCase()
 
-  return upstreamModel || model
+  if (alias.endsWith('-c') && meta.models.includes(alias)) {
+    return alias.slice(0, -2)
+  }
+  return targetModel
 }
 
 function isFileReference(value) {
@@ -295,11 +369,8 @@ function countMediaInputs(value, kind) {
   }, 0)
 }
 
-function normalizeUsageResolution(value) {
-  if (value == null || !String(value).trim()) return null
-
-  const normalized = String(value).trim().toLowerCase()
-  const knownValues = ['480p', '768p', '2k']
+function normalizeUsageResolution(value, knownValues = ['480p', '768p', '2k']) {
+  const normalized = String(value ?? '').trim().toLowerCase()
   return knownValues.includes(normalized) ? normalized : null
 }
 
@@ -420,13 +491,23 @@ export function extractUsage(ctx) {
   const body = requireObject(ctx.requestBody, 'request body')
   validateMediaInputs(body.media_inputs)
 
-  return {
+  const model = String(ctx.model || body.model || '').trim().toLowerCase()
+  const upstreamModel = typeof ctx.upstreamModel === 'string' ? ctx.upstreamModel.trim() : ''
+  const profile = meta.usageProfiles.find((entry) => entry.models.includes(upstreamModel)) ||
+    meta.usageProfiles.find((entry) => entry.models.includes(model))
+  const resolution = normalizeUsageResolution(body.resolution, profile?.schema.resolution.enum)
+  const usage = {
     image_count: countMediaInputs(body.media_inputs, 'image'),
     video_count: countMediaInputs(body.media_inputs, 'video'),
     audio_count: countMediaInputs(body.media_inputs, 'audio'),
-    ...(typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds) ? { seconds: body.duration_seconds } : {}),
-    ...(normalizeUsageResolution(body.resolution) ? { resolution: normalizeUsageResolution(body.resolution) } : {})
+    ...(resolution ? { resolution } : {})
   }
+  if (profile?.schema.count) {
+    usage.count = 1
+  } else if (typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds)) {
+    usage.seconds = body.duration_seconds
+  }
+  return usage
 }
 
 export function listArtifacts(task) {

@@ -5,7 +5,7 @@ translations:
 ---
 # MiniMax Video
 
-MiniMax Video connects a New API Task Plugin channel to the normalized `video.v1` service used by `unify-video`. It exposes only the `MiniMax-H3` client model.
+MiniMax Video connects a New API Task Plugin channel to the normalized `video.v1` service used by `unify-video`.
 
 ## Channel setup
 
@@ -13,7 +13,7 @@ Create a **Task Plugin** channel and bind `sonvee_minimax-video`.
 
 - The default Base URL is `https://api.yy2img.ai`.
 - The channel key is sent upstream as `Authorization: Bearer <key>`.
-- The upstream model ID comes from the channel's `model_mapping` or other upstream model configuration. Without an explicit mapping, the plugin forwards the `MiniMax-H3` client model name.
+- Set `model_mapping` in the channel when the upstream uses a different model ID. By default the plugin sends the base model ID without the `-c` suffix.
 
 ## Models and endpoints
 
@@ -21,7 +21,7 @@ Clients use New API's OpenAI-compatible video endpoints.
 
 | Endpoint | Model |
 | --- | --- |
-| `POST /v1/videos` | `MiniMax-H3` |
+| `POST /v1/videos` | `minimax-h3`, `minimax-h3-768p`, `minimax-h3-2k`, `minimax-h3-c`, `minimax-h3-768p-c`, `minimax-h3-2k-c` |
 | `GET /v1/videos/{id}` | Task status |
 | `GET /v1/videos/{id}/content` | Generated video |
 
@@ -35,11 +35,12 @@ For local files, submit `multipart/form-data` with one `payload` field containin
 
 ## Billing
 
-- `resolution` reports the selected `480p` or `768p` value when supplied.
-- `seconds` is the requested `duration_seconds`.
+- `resolution` reports the supplied resolution when it is listed in the model's usage profile.
+- Base models report the requested `duration_seconds` as `seconds`. Use `u("seconds")` for per-second pricing.
+- Models ending in `-c` report `count: 1` per task. Use `u("count")` for per-video pricing.
 - `image_count`, `video_count`, and `audio_count` count matching entries in `media_inputs`.
 
-The plugin reports usage facts. Configure billing expressions and prices for `MiniMax-H3` in New API's model-pricing settings.
+Configure billing expressions and prices for each model in New API's model-pricing settings. If a channel maps to another model declared by the plugin, the mapped model's usage profile takes precedence.
 
 ## Example
 
@@ -48,7 +49,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "MiniMax-H3",
+    "model": "minimax-h3",
     "prompt": "A quiet lake at sunrise",
     "duration_seconds": 5,
     "resolution": "768p",

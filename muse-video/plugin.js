@@ -32,19 +32,19 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_muse-video',
   name: { en: 'Muse Video', zh: 'Muse Video' },
-  version: '1.0.5',
+  version: '1.1.0',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation with the Muse Video normalized protocol',
     zh: '通过 Muse Video 归一化协议生成视频'
   },
   baseUrl: 'https://api.yy2img.ai',
-  models: ['muse-video-2.0', 'muse-video'],
+  models: ['muse-video-2.0', 'muse-video-2.0-c', 'muse-video', 'muse-video-c'],
   fetchMode: 'per_task',
   protocols: [
     {
       name: 'openai_video',
-      models: ['muse-video-2.0', 'muse-video']
+      models: ['muse-video-2.0', 'muse-video-2.0-c', 'muse-video', 'muse-video-c']
     }
   ],
   usageProfiles: [
@@ -95,6 +95,44 @@ export const meta = {
             audio_count: 0,
             seconds: 5
           }
+        }
+      ]
+    },
+    {
+      models: ['muse-video-2.0-c'],
+      schema: {
+        resolution: {
+          enum: ['720p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        count: generationCountUsage
+      },
+      examples: [
+        {
+          label: 'One 720p text-to-video generation',
+          facts: { resolution: '720p', image_count: 0, video_count: 0, audio_count: 0, count: 1 }
+        }
+      ]
+    },
+    {
+      models: ['muse-video-c'],
+      schema: {
+        resolution: {
+          enum: ['720p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        count: generationCountUsage
+      },
+      examples: [
+        {
+          label: 'One 720p text-to-video generation',
+          facts: { resolution: '720p', image_count: 0, video_count: 0, audio_count: 0, count: 1 }
         }
       ]
     }
@@ -262,7 +300,9 @@ export const protocols = {
 }
 
 export function buildSubmitRequest(ctx) {
-  const model = resolveUpstreamModel(ctx)
+  const targetModel = resolveUpstreamModel(ctx)
+  const alias = targetModel.toLowerCase()
+  const model = alias.endsWith('-c') && meta.models.includes(alias) ? alias.slice(0, -2) : targetModel
   const body = normalizeRequestBody(ctx.requestBody, model)
 
   return {
@@ -326,13 +366,14 @@ function countMediaInputs(value, kind) {
 }
 
 export function extractUsage(ctx) {
-  const model = resolveUpstreamModel(ctx)
-  const body = normalizeRequestBody(ctx.requestBody, model)
+  const targetModel = resolveUpstreamModel(ctx)
+  const clientModel = resolveClientModel(ctx).trim().toLowerCase()
+  const profile = meta.usageProfiles.find((entry) => entry.models.includes(targetModel)) ||
+    meta.usageProfiles.find((entry) => entry.models.includes(clientModel))
+  const body = normalizeRequestBody(ctx.requestBody, targetModel)
   const usage = {
     image_count: countMediaInputs(body.media_inputs, 'image'),
-
     video_count: countMediaInputs(body.media_inputs, 'video'),
-
     audio_count: countMediaInputs(body.media_inputs, 'audio')
   }
 
@@ -340,7 +381,9 @@ export function extractUsage(ctx) {
     usage.resolution = body.resolution
   }
 
-  if (typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds)) {
+  if (profile?.schema.count) {
+    usage.count = 1
+  } else if (typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds)) {
     usage.seconds = body.duration_seconds
   }
   return usage

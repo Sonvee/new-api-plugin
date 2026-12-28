@@ -3,7 +3,7 @@ locale: zh-CN
 ---
 # MiniMax 视频
 
-MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的归一化 `video.v1` 服务，仅提供 `MiniMax-H3` 客户端模型。
+MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的归一化 `video.v1` 服务。
 
 ## 渠道配置
 
@@ -11,7 +11,7 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 - 默认 Base URL 为 `https://api.yy2img.ai`。
 - 渠道密钥会作为 `Authorization: Bearer <key>` 发送给上游。
-- 上游模型 ID 由渠道的 `model_mapping` 或其他上游模型配置提供。没有显式映射时，插件透传 `MiniMax-H3` 客户端模型名。
+- 上游使用不同模型 ID 时，请在渠道里配置 `model_mapping`。默认向上游发送去掉 `-c` 后缀的基础模型 ID。
 
 ## 模型与接口
 
@@ -19,7 +19,7 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 | 接口 | 模型 |
 | --- | --- |
-| `POST /v1/videos` | `MiniMax-H3` |
+| `POST /v1/videos` | `minimax-h3`、`minimax-h3-768p`、`minimax-h3-2k`、`minimax-h3-c`、`minimax-h3-768p-c`、`minimax-h3-2k-c` |
 | `GET /v1/videos/{id}` | 查询任务状态 |
 | `GET /v1/videos/{id}/content` | 下载生成视频 |
 
@@ -33,11 +33,12 @@ MiniMax Video 将 New API 的 Task Plugin 渠道接入 `unify-video` 使用的�
 
 ## 计费
 
-- 传入 `resolution` 时，上报所选的 `480p` 或 `768p` 值。
-- `seconds` 是请求中的 `duration_seconds`。
+- 请求提供的 `resolution` 在模型用量配置中列出时才上报。
+- 基础模型将请求的 `duration_seconds` 上报为 `seconds`，用 `u("seconds")` 按秒计费。
+- 带 `-c` 后缀的模型每个任务上报 `count: 1`，用 `u("count")` 按次计费。
 - `image_count`、`video_count` 和 `audio_count` 统计 `media_inputs` 中对应类型的素材项数量。
 
-插件只上报用量事实。请在 New API 的“模型定价”中为 `MiniMax-H3` 配置计费表达式和价格。
+请在 New API 的“模型定价”中分别配置各模型的计费表达式和价格。渠道映射到插件声明的其他模型时，优先使用映射目标的用量配置。
 
 ## 示例
 
@@ -46,7 +47,7 @@ curl https://gateway.example.com/v1/videos \
   -H "Authorization: Bearer sk-..." \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "MiniMax-H3",
+    "model": "minimax-h3",
     "prompt": "日出时分，安静的湖面",
     "duration_seconds": 5,
     "resolution": "768p",

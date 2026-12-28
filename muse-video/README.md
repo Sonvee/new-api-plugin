@@ -5,7 +5,7 @@ translations:
 ---
 # Muse Video
 
-Muse Video connects a New API Task Plugin channel to the normalized `video.v1` service for the `muse-video-2.0` model.
+Muse Video connects a New API Task Plugin channel to the normalized `video.v1` service for `muse-video-2.0` and `muse-video`, with per-generation aliases for both models.
 
 ## Channel setup
 
@@ -13,7 +13,7 @@ Create a **Task Plugin** channel and bind `sonvee_muse-video`.
 
 - The default Base URL is `https://api.yy2img.ai`.
 - The channel key is sent upstream as `Authorization: Bearer <key>`.
-- Set a model mapping only when the upstream model name differs from `muse-video-2.0`.
+- The plugin sends `muse-video-2.0-c` upstream as `muse-video-2.0` and `muse-video-c` as `muse-video` by default. If a model mapping targets a model listed by the plugin, the destination model's usage profile applies.
 
 ## Models and endpoints
 
@@ -21,7 +21,7 @@ Clients submit the normalized `video.v1` request fields through New API's video 
 
 | Endpoint | Model |
 | --- | --- |
-| `POST /v1/videos` | `muse-video-2.0` |
+| `POST /v1/videos` | `muse-video-2.0`, `muse-video`, `muse-video-2.0-c`, `muse-video-c` |
 | `GET /v1/videos/{id}` | Task status |
 | `GET /v1/videos/{id}/content` | Generated video |
 
@@ -37,11 +37,12 @@ A request can include `first_frame` on its own. Include `first_frame` whenever y
 
 ## Billing
 
-- `seconds` is the requested `duration_seconds` value. Configure the model price per second.
+- For `muse-video-2.0` and `muse-video`, use `u("seconds")` to price the requested `duration_seconds` per second.
+- For `muse-video-2.0-c` and `muse-video-c`, use `u("count")` to price each video generation. The plugin reports a count of `1` per generation and sends the requested duration upstream.
 - `resolution` reports the requested resolution when supplied. The current upstream documentation lists `720p`.
 - `image_count`, `video_count`, and `audio_count` count the corresponding entries in `media_inputs`. First and last frames count as images.
 
-The plugin reports usage facts. Configure billing expressions and prices for `muse-video-2.0` in New API's model-pricing settings.
+Configure billing expressions and prices in New API's model-pricing settings.
 
 ## Example
 

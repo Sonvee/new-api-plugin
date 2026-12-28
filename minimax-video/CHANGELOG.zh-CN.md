@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_minimax-video"
-version: "1.0.4"
+version: "1.1.0"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.0.4]
+## [1.1.0]
 
-### Changed
+### Added
 
-- 为每个 MiniMax H3 模型分别配置用量 schema 和示例。
+- 新增按次计费的 `minimax-h3-c`、`minimax-h3-768p-c` 和 `minimax-h3-2k-c` 模型。

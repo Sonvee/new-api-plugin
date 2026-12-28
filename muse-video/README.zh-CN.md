@@ -3,7 +3,7 @@ locale: zh-CN
 ---
 # Muse Video
 
-Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务，提供 `muse-video-2.0` 模型。
+Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务，提供 `muse-video-2.0`、`muse-video` 及其按次计费别名。
 
 ## 渠道配置
 
@@ -11,7 +11,7 @@ Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务�
 
 - 默认 Base URL 为 `https://api.yy2img.ai`。
 - 渠道密钥会作为 `Authorization: Bearer <key>` 发送给上游。
-- 仅在上游模型名称不同于 `muse-video-2.0` 时配置模型映射。
+- 插件默认将 `muse-video-2.0-c` 发往上游的 `muse-video-2.0`，将 `muse-video-c` 发往上游的 `muse-video`。如果模型映射指向插件声明的模型，按映射目标的用量配置计费。
 
 ## 模型与接口
 
@@ -19,7 +19,7 @@ Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务�
 
 | 接口 | 模型 |
 | --- | --- |
-| `POST /v1/videos` | `muse-video-2.0` |
+| `POST /v1/videos` | `muse-video-2.0`、`muse-video`、`muse-video-2.0-c`、`muse-video-c` |
 | `GET /v1/videos/{id}` | 查询任务状态 |
 | `GET /v1/videos/{id}/content` | 下载生成视频 |
 
@@ -35,11 +35,12 @@ Muse Video 将 New API 的 Task Plugin 渠道接入 `video.v1` 归一化服务�
 
 ## 计费
 
-- `seconds` 是请求中的 `duration_seconds`，请按秒配置模型价格。
+- `muse-video-2.0` 和 `muse-video` 使用 `u("seconds")`，按请求中的 `duration_seconds` 计费。
+- `muse-video-2.0-c` 和 `muse-video-c` 使用 `u("count")`，每次生成上报 `count: 1`，并将请求时长传给上游。
 - `resolution` 在请求提供时上报对应分辨率。当前上游文档列出的分辨率为 `720p`。
 - `image_count`、`video_count` 和 `audio_count` 统计 `media_inputs` 中对应类型的素材数量，首尾帧计入图片数量。
 
-插件只上报用量事实。请在 New API 的“模型定价”中为 `muse-video-2.0` 配置计费表达式和价格。
+请在 New API 的“模型定价”中配置计费表达式和价格。
 
 ## 示例
 
