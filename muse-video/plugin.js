@@ -1,3 +1,33 @@
+const imageCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Reference image count', zh: '参考图片数量' }
+}
+
+const videoCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Reference video count', zh: '参考视频数量' }
+}
+
+const audioCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Reference audio count', zh: '参考音频数量' }
+}
+
+const secondsUsage = {
+  type: 'number',
+  unit: 'second',
+  description: { en: 'Requested video duration', zh: '请求的视频时长' }
+}
+
+const generationCountUsage = {
+  type: 'number',
+  unit: 'count',
+  description: { en: 'Video generation unit price per video', zh: '视频生成单价（按条）' }
+}
+
 export const meta = {
   apiVersion: 1,
   key: 'sonvee_muse-video',
@@ -17,44 +47,56 @@ export const meta = {
       models: ['muse-video-2.0', 'muse-video']
     }
   ],
-  usageSchema: {
-    resolution: {
-      enum: ['720p'],
-      description: { en: 'Video resolution', zh: '视频分辨率' }
-    },
-    image_count: {
-      type: 'number',
-      unit: 'count',
-      description: { en: 'Reference image count', zh: '参考图片数量' }
-    },
-    video_count: {
-      type: 'number',
-      unit: 'count',
-      description: { en: 'Reference video count', zh: '参考视频数量' }
-    },
-    audio_count: {
-      type: 'number',
-      unit: 'count',
-      description: { en: 'Reference audio count', zh: '参考音频数量' }
-    },
-    seconds: {
-      type: 'number',
-      unit: 'second',
-      description: { en: 'Requested video duration', zh: '请求的视频时长' }
-    }
-  },
-  usageExamples: [
+  usageProfiles: [
     {
-      label: '5-second 720p text-to-video',
-
-      facts: {
-        resolution: '720p',
-
-        image_count: 0,
-        video_count: 0,
-        audio_count: 0,
-        seconds: 5
-      }
+      models: ['muse-video-2.0'],
+      schema: {
+        resolution: {
+          enum: ['720p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        seconds: secondsUsage
+      },
+      examples: [
+        {
+          label: '5-second 720p text-to-video',
+          facts: {
+            resolution: '720p',
+            image_count: 0,
+            video_count: 0,
+            audio_count: 0,
+            seconds: 5
+          }
+        }
+      ]
+    },
+    {
+      models: ['muse-video'],
+      schema: {
+        resolution: {
+          enum: ['720p'],
+          description: { en: 'Video resolution', zh: '视频分辨率' }
+        },
+        image_count: imageCountUsage,
+        video_count: videoCountUsage,
+        audio_count: audioCountUsage,
+        seconds: secondsUsage
+      },
+      examples: [
+        {
+          label: '5-second 720p text-to-video',
+          facts: {
+            resolution: '720p',
+            image_count: 0,
+            video_count: 0,
+            audio_count: 0,
+            seconds: 5
+          }
+        }
+      ]
     }
   ],
   auth: 'api_key',
