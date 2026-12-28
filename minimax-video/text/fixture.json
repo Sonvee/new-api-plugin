@@ -467,7 +467,7 @@
     {
       "name": "usage keeps zero counts and reports resolution",
       "hook": "extractUsage",
-      "args": [{"requestBody": {"duration_seconds": 5, "resolution": "768p"}}],
+      "args": [{"model": "minimax-h3-768p", "requestBody": {"duration_seconds": 5, "resolution": "768p"}}],
       "expected": {
         "image_count": 0,
         "video_count": 0,
@@ -536,6 +536,7 @@
       "hook": "extractUsage",
       "args": [{
         "model": "minimax-h3-768p-c",
+        "upstreamModel": "minimax-h3-768p",
         "requestBody": {
           "duration_seconds": 15,
           "resolution": "768p",

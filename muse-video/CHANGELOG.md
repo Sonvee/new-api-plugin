@@ -1,15 +1,15 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_muse-video"
-version: "1.1.0"
+version: "1.1.1"
 locale: "en"
 translations:
   zh-CN: CHANGELOG.zh-CN.md
 ---
 # Changelog
 
-## [1.1.0]
+## [1.1.1]
 
-### Added
+### Changed
 
-- Generate videos with `muse-video-2.0-c` and `muse-video-c` using per-generation billing.
+- Map upstream video task statuses with a switch while preserving the existing status mappings.

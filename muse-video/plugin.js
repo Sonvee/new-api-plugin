@@ -32,7 +32,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_muse-video',
   name: { en: 'Muse Video', zh: 'Muse Video' },
-  version: '1.1.0',
+  version: '1.1.1',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation with the Muse Video normalized protocol',
@@ -334,30 +334,37 @@ export function parseTaskResult(ctx, body) {
   const data = requireObject(body, 'query response')
   const status = typeof data.status === 'string' ? data.status.toLowerCase() : ''
 
-  if (status === 'queued' || status === 'pending') return { status: 'QUEUED' }
-  if (status === 'submitted') return { status: 'SUBMITTED' }
-  if (status === 'in_progress' || status === 'processing' || status === 'running') {
-    return { status: 'IN_PROGRESS' }
-  }
-  if (status === 'completed' || status === 'succeeded' || status === 'success') {
-    return { status: 'SUCCESS' }
-  }
-
-  if (status === 'failed' || status === 'error') {
-    let reason = 'Video generation failed'
-    if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
-      reason = data.error.message
-    } else if (typeof data.message === 'string' && data.message.trim()) {
-      reason = data.message
+  switch (status) {
+    case 'queued':
+    case 'pending':
+      return { status: 'QUEUED' }
+    case 'submitted':
+      return { status: 'SUBMITTED' }
+    case 'in_progress':
+    case 'processing':
+    case 'running':
+      return { status: 'IN_PROGRESS' }
+    case 'completed':
+    case 'succeeded':
+    case 'success':
+      return { status: 'SUCCESS' }
+    case 'failed':
+    case 'error': {
+      let reason = 'Video generation failed'
+      if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
+        reason = data.error.message
+      } else if (typeof data.message === 'string' && data.message.trim()) {
+        reason = data.message
+      }
+      return { status: 'FAILURE', reason }
     }
-    return { status: 'FAILURE', reason }
+    case 'cancelled':
+    case 'canceled':
+    case 'expired':
+      return { status: 'FAILURE', reason: 'Video task ' + status }
+    default:
+      return { status: 'UNKNOWN' }
   }
-
-  if (status === 'cancelled' || status === 'canceled' || status === 'expired') {
-    return { status: 'FAILURE', reason: 'Video task ' + status }
-  }
-
-  return { status: 'UNKNOWN' }
 }
 
 function countMediaInputs(value, kind) {

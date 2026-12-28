@@ -32,7 +32,7 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
   name: { en: 'MiniMax Video', zh: 'MiniMax Video' },
-  version: '1.1.1',
+  version: '1.1.3',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
     en: 'Video generation with the MiniMax Video normalized protocol',
@@ -454,25 +454,29 @@ export function parseTaskResult(ctx, body) {
   const data = requireObject(body, 'query response')
   const status = typeof data.status === 'string' ? data.status.toLowerCase() : ''
 
-  if (status === 'queued') return { status: 'QUEUED' }
-  if (status === 'in_progress') return { status: 'IN_PROGRESS' }
-  if (status === 'completed') return { status: 'SUCCESS' }
-
-  if (status === 'failed') {
-    let reason = 'Video generation failed'
-    if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
-      reason = data.error.message
-    } else if (typeof data.message === 'string') {
-      reason = data.message
+  switch (status) {
+    case 'queued':
+      return { status: 'QUEUED' }
+    case 'in_progress':
+      return { status: 'IN_PROGRESS' }
+    case 'completed':
+      return { status: 'SUCCESS' }
+    case 'failed': {
+      let reason = 'Video generation failed'
+      if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
+        reason = data.error.message
+      } else if (typeof data.message === 'string') {
+        reason = data.message
+      }
+      return { status: 'FAILURE', reason }
     }
-    return { status: 'FAILURE', reason }
+    case 'cancelled':
+    case 'canceled':
+    case 'expired':
+      return { status: 'FAILURE', reason: 'Video task ' + status }
+    default:
+      return { status: 'UNKNOWN' }
   }
-
-  if (status === 'cancelled' || status === 'canceled' || status === 'expired') {
-    return { status: 'FAILURE', reason: 'Video task ' + status }
-  }
-
-  return { status: 'UNKNOWN' }
 }
 
 export function extractUsage(ctx) {
@@ -480,9 +484,11 @@ export function extractUsage(ctx) {
   validateMediaInputs(body.media_inputs)
 
   const model = String(ctx.model || body.model || '').trim().toLowerCase()
-  const upstreamModel = typeof ctx.upstreamModel === 'string' ? ctx.upstreamModel.trim() : ''
-  const profile = meta.usageProfiles.find((entry) => entry.models.includes(upstreamModel)) ||
-    meta.usageProfiles.find((entry) => entry.models.includes(model))
+  const upstreamModel = typeof ctx.upstreamModel === 'string' ? ctx.upstreamModel.trim().toLowerCase() : ''
+  const clientProfile = meta.usageProfiles.find((entry) => entry.models.includes(model))
+  const upstreamProfile = meta.usageProfiles.find((entry) => entry.models.includes(upstreamModel))
+  const profile = upstreamProfile || clientProfile
+  const reportsCount = Boolean(clientProfile?.schema.count || upstreamProfile?.schema.count)
   const resolution = normalizeUsageResolution(body.resolution, profile?.schema.resolution.enum)
   const usage = {
     image_count: countMediaInputs(body.media_inputs, 'image'),
@@ -490,7 +496,7 @@ export function extractUsage(ctx) {
     audio_count: countMediaInputs(body.media_inputs, 'audio'),
     ...(resolution ? { resolution } : {})
   }
-  if (profile?.schema.count) {
+  if (reportsCount) {
     usage.count = 1
   } else if (typeof body.duration_seconds === 'number' && Number.isFinite(body.duration_seconds)) {
     usage.seconds = body.duration_seconds

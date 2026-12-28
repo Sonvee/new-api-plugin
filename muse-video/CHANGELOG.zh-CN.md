@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_muse-video"
-version: "1.1.0"
+version: "1.1.1"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.1.0]
+## [1.1.1]
 
-### Added
+### Changed
 
-- 新增 `muse-video-2.0-c` 和 `muse-video-c`，支持按次计费。
+- 使用 switch 映射上游视频任务状态，保留现有状态映射行为。

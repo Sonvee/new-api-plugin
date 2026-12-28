@@ -40,9 +40,9 @@ For local files, submit `multipart/form-data` with one `payload` field containin
 - Models ending in `-c` report `count: 1` per task. Use `u("count")` for per-video pricing.
 - `image_count`, `video_count`, and `audio_count` count matching entries in `media_inputs`.
 
-Configure billing expressions and prices for each model in New API's model-pricing settings. If a channel maps to another model declared by the plugin, the mapped model's usage profile takes precedence.
+Configure billing expressions and prices for each model in New API's model-pricing settings. The plugin reports `count` when either the client model or mapped upstream model uses a per-video profile. A `-c` client alias mapped to its declared base model still reports `count: 1`, so `u("count")` remains available. With no channel mapping, the plugin removes `-c` from the outgoing upstream model ID.
 
-For the documented fixed-768p model, use `minimax-h3-768p-c` with the default mapping and `u("count")`. The upstream receives `minimax-h3-768p` and supports 4 to 15 seconds with up to nine reference images and three reference audio clips. The upstream charges a flat rate per video and includes reference media in that rate.
+For the documented fixed-768p model, use `minimax-h3-768p-c` with `u("count")`. The upstream receives `minimax-h3-768p` by default. It supports 4 to 15 seconds with up to nine reference images and three reference audio clips. The upstream charges a flat rate per video and includes reference media in that rate.
 
 ## Example
 
