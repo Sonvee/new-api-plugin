@@ -1,13 +1,13 @@
 ---
 changelogVersion: 1
 plugin: "sonvee_muse-video"
-version: "1.0.4"
+version: "1.0.5"
 locale: "zh-CN"
 ---
 # Changelog
 
-## [1.0.4]
+## [1.0.5]
 
-### Fixed
+### Changed
 
-- 首尾帧请求省略 `operation` 时，默认使用 `image_to_video`。
+- 为每个 Muse 视频模型分别报告用量配置。

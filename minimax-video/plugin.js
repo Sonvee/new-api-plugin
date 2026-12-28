@@ -32,11 +32,11 @@ export const meta = {
   apiVersion: 1,
   key: 'sonvee_minimax-video',
   name: { en: 'MiniMax Video', zh: 'MiniMax Video' },
-  version: '1.0.3',
+  version: '1.0.4',
   author: { name: 'Sonvee', url: 'https://github.com/Sonvee' },
   description: {
-    en: 'OpenAI-compatible video generation with MiniMax Video',
-    zh: '通过 OpenAI 兼容视频接口调用 MiniMax 视频'
+    en: 'Video generation with the MiniMax Video normalized protocol',
+    zh: '通过 MiniMax Video 归一化协议生成视频'
   },
   baseUrl: 'https://api.yy2img.ai',
   models: ['minimax-h3', 'minimax-h3-768p', 'minimax-h3-2k'],
