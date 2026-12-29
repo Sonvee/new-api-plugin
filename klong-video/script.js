@@ -44,6 +44,15 @@
 async function main(params) {
     const { model, prompt, images, videos, audios, taskId, options, utils } = params;
     // taskId 为空时创建任务；有值时查询一次，应用负责持续查询与恢复。
+    async function assetSource(value) {
+        if (
+            typeof value === "string" &&
+            (/^https?:\/\//i.test(value) || /^data:/i.test(value))
+        ) {
+            return value;
+        }
+        return await utils.toDataUrl(value);
+    }
     function unwrap(payload) {
         if (taskId && (payload.status === "failed" || payload.status === "cancelled")) {
             return payload;
@@ -75,20 +84,53 @@ async function main(params) {
         }
         return { status: "pending" };
     }
-    // 标准 Videos 仅上传一个 input_reference 文件；多素材请选对应协议。
-    if (images.length > 1 || videos.length || audios.length) {
-        throw new Error("SCRIPT_VIDEO_REFERENCES_UNSUPPORTED");
+
+    const body = { model, prompt };
+    const seconds = options.seconds ?? options.duration;
+    if (seconds !== undefined && seconds !== null) {
+        body.seconds = seconds;
     }
-    const form = new FormData();
-    form.set("model", model);
-    form.set("prompt", prompt);
-    form.set("seconds", options.seconds);
-    if (options.size) {
-        form.set("size", options.size);
+    if (options.resolution !== undefined && options.resolution !== null) {
+        body.resolution = options.resolution;
     }
-    if (images.length) {
-        form.append("input_reference", await utils.toBlob(images[0]), "reference.png");
+    const ratio = options.ratio ?? options.aspect_ratio;
+    if (ratio !== undefined && ratio !== null) {
+        body.aspect_ratio = ratio;
     }
-    const created = unwrap(await utils.http.post("/videos", form));
+    const taskMode = options.task_mode ?? options.omni_reference_task_type;
+    if (taskMode !== undefined && taskMode !== null) {
+        body.task_mode = taskMode;
+    }
+
+    const referenceImages = [];
+    if (options.mode === "frames" && images.length) {
+        body.first_frame = await assetSource(images[0]);
+        if (images.length > 1) {
+            body.last_frame = await assetSource(images[images.length - 1]);
+            referenceImages.push(...images.slice(1, -1));
+        }
+    } else if (options.mode === "reference") {
+        referenceImages.push(...images);
+    } else if (images.length === 1 && !videos.length && !audios.length) {
+        body.input_reference = await assetSource(images[0]);
+    } else {
+        referenceImages.push(...images);
+    }
+
+    const references = [];
+    for (const image of referenceImages) {
+        references.push({ type: "image", source: await assetSource(image) });
+    }
+    for (const video of videos) {
+        references.push({ type: "video", source: await assetSource(video) });
+    }
+    for (const audio of audios) {
+        references.push({ type: "audio", source: await assetSource(audio) });
+    }
+    if (references.length) {
+        body.references = references;
+    }
+
+    const created = unwrap(await utils.http.post("/videos", body));
     return { id: created.id };
 }
