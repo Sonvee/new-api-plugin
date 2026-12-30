@@ -57,7 +57,6 @@ export const meta = {
         asr_seconds: {
           type: 'number',
           unit: 'second',
-          unitLabel: { en: 'second', zh: '秒' },
           description: { en: 'ASR second unit price', zh: '语音识别秒数单价' }
         }
       }
